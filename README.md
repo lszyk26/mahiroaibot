@@ -1,8 +1,8 @@
-# Zhenxun AI · Telegram AI Bot (mahiroaibot)
+# Zhenxun AI - Telegram AI Bot (mahiroaibot)
 
 **English** | [简体中文](README.zh-CN.md)
 
-> ⚠️ **Anti-resale notice**
+> **WARNING: Anti-resale notice**
 > This project's source code is **permanently free and public**. **Reselling the source code in any form is prohibited** (including modified / rebranded versions, or packaging it into paid tutorials or templates).
 > **Official repository: <https://github.com/lszyk26/mahiroaibot>**
 > If you **paid money** for this source code, you have been scammed: request a refund, report the seller, and get the code only from the official repository.
@@ -11,7 +11,7 @@
 A complete open-source implementation of a Telegram AI bot you can put straight into production: **user bot + admin bot + web admin console (Telegram Mini App)**.
 It works with any OpenAI-compatible API (official APIs, New API, One API, self-hosted gateways) and ships with everything needed for **commercial operation**: credit billing, redeem codes, daily check-in, referral commission, payments, model routing, prompt management, broadcasting, audit logs and more.
 
-The goal: if you want to build a Telegram AI bot, you don't have to reinvent the wheel — **clone, fill in the config, run**.
+The goal: if you want to build a Telegram AI bot, you don't have to reinvent the wheel - **clone, fill in the config, run**.
 
 ---
 
@@ -38,7 +38,7 @@ The goal: if you want to build a Telegram AI bot, you don't have to reinvent the
 
 - Payments: EPay V1 (Alipay / WeChat Pay), OKPay (USDT / TRX), with callback signature verification, active polling and idempotent crediting
 - Tiers (`tiers.py`), multi-level referral commission (`invite.py`), API key sales (`apikey.py`)
-- All data in local SQLite (`bot.db`, WAL mode, tables auto-created on first start) — no external database required
+- All data in local SQLite (`bot.db`, WAL mode, tables auto-created on first start) - no external database required
 
 ---
 
@@ -52,7 +52,7 @@ The goal: if you want to build a Telegram AI bot, you don't have to reinvent the
 | `webadmin/` | Web admin frontend (Telegram Mini App static files) |
 | `webapp/` | Upload page static files |
 | `llm.py` | OpenAI-compatible streaming client (function calling / refusal detection) |
-| `storage.py` | SQLite storage layer (users / credits / history / orders / redeem codes…) |
+| `storage.py` | SQLite storage layer (users / credits / history / orders / redeem codes...) |
 | `tools.py` | Tool-calling layer (search MCP, sandbox commands, reverse-engineering tools) |
 | `channels.py` / `chanpool.py` / `modelcat.py` | Channels, model pool and billing routing |
 | `pay.py` / `pay_ok.py` | EPay / OKPay payments |
@@ -75,7 +75,7 @@ The goal: if you want to build a Telegram AI bot, you don't have to reinvent the
 - A Linux server (Ubuntu 22.04+ / Debian 12+ both fine), Python 3.10+
 - Two Telegram bot tokens (create them with `@BotFather`):
   - User bot: the bot your users chat with
-  - Admin bot: for administrators (optional — you can leave it empty and run the user bot only)
+  - Admin bot: for administrators (optional - you can leave it empty and run the user bot only)
 - An OpenAI-compatible API: `api_base` (e.g. `https://api.example.com/v1`) + `api_key`
 - Your Telegram numeric ID (for `owner_ids`; message @userinfobot to get it)
 
@@ -87,8 +87,8 @@ cd /opt/wbbot2
 sudo ./deploy.sh install
 ```
 
-`deploy.sh install` will: install system dependencies (python3 / venv / sqlite3 / git / curl) → create a venv →
-install `requirements.txt` → copy `config.example.json` to `config.json` → install systemd services
+`deploy.sh install` will: install system dependencies (python3 / venv / sqlite3 / git / curl) -> create a venv ->
+install `requirements.txt` -> copy `config.example.json` to `config.json` -> install systemd services
 (`wbbot2.service`, `wbbot2admin.service`).
 
 ### 2. Edit the config
@@ -189,8 +189,8 @@ See [`config.example.json`](config.example.json) for all fields. Most omitted fi
 
 `deploy.sh install` creates two services:
 
-- `wbbot2.service` → `/opt/wbbot2/venv/bin/python /opt/wbbot2/app.py`
-- `wbbot2admin.service` → `/opt/wbbot2/venv/bin/python /opt/wbbot2/admin.py`
+- `wbbot2.service` -> `/opt/wbbot2/venv/bin/python /opt/wbbot2/app.py`
+- `wbbot2admin.service` -> `/opt/wbbot2/venv/bin/python /opt/wbbot2/admin.py`
 
 They share the same `bot.db` and use `flock` to prevent duplicate starts (never run multiple instances against one database).
 You can also copy `deploy/wbbot2.service` and `deploy/wbbot2admin.service` to `/etc/systemd/system/` and adjust the paths.
@@ -223,7 +223,7 @@ See [DEPLOY.md](DEPLOY.md) for a detailed deployment guide.
 - **Exits on start / invalid token**: check the first error in `journalctl -u wbbot2` or `data/bot.log`; verify `bot_token`.
 - **Bot doesn't respond**: check network access to `api.telegram.org`; in restricted networks set `tg_api_base` to a local proxy.
 - **503 / 402 / upstream errors**: check your OpenAI-compatible upstream quota/status; `curl` its `/v1/models` and a minimal chat request.
-- **Stuck on "processing…"**: upstream timeout or quota issue; check request errors in `data/bot.log`.
+- **Stuck on "processing..."**: upstream timeout or quota issue; check request errors in `data/bot.log`.
 - **Admin bot doesn't respond**: make sure `admin_bot.token` is set and `owner_ids` includes your numeric ID; restart `wbbot2admin`.
 - **Web console blank / unreachable**: confirm `adminweb` listens on 127.0.0.1:8199, `admin_web.url` is HTTPS, and nginx proxies correctly; Mini Apps require HTTPS.
 - **Credits not charged / not added**: check `config.credits`, `users.credits` and `credit_log` in the database.
@@ -234,7 +234,7 @@ See [DEPLOY.md](DEPLOY.md) for a detailed deployment guide.
 
 ## Anti-resale & watermarks
 
-To prevent rebranded resale, the project contains built-in origin markers — **do not remove them** (removing them violates the LICENSE):
+To prevent rebranded resale, the project contains built-in origin markers - **do not remove them** (removing them violates the LICENSE):
 
 1. Project name / official repo / "resale prohibited" notice in every source file header;
 2. `PROJECT_NAME`, `REPO_URL`, `FINGERPRINT`, `ANTI_RESALE_NOTICE` in `branding.py`;

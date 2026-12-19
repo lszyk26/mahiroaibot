@@ -4,7 +4,7 @@
 
 ## Never commit sensitive data
 
-- `config.json` contains bot tokens, API keys and payment secrets — it is **ignored by `.gitignore`**, do not commit it.
+- `config.json` contains bot tokens, API keys and payment secrets - it is **ignored by `.gitignore`**, do not commit it.
 - The `data/` directory (`bot.db`, logs, `adminweb.secret`, etc.) is not part of the repository either.
 - Only commit `config.example.json` (all placeholders).
 

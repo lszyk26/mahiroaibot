@@ -26,7 +26,7 @@ sudo ./deploy.sh check
 1. Install system dependencies (python3 / python3-venv / python3-pip / sqlite3 / git / curl)
 2. Clone or update the code into `APP_DIR` (default `/opt/wbbot2`)
 3. Create a venv and install `requirements.txt`
-4. Copy `config.example.json` → `config.json` (existing file is kept; mode 600)
+4. Copy `config.example.json` -> `config.json` (existing file is kept; mode 600)
 5. Write `/etc/systemd/system/wbbot2.service` and `wbbot2admin.service`
 6. Start the services and run a self-check if `config.json` already contains real values
 
@@ -121,13 +121,13 @@ Only two things need backing up:
 - `/opt/wbbot2/data/` (`bot.db` database, logs, upload cache, etc.)
 
 ```bash
-# stop services → consistent snapshot → archive
+# stop services -> consistent snapshot -> archive
 sudo systemctl stop wbbot2 wbbot2admin
 sqlite3 /opt/wbbot2/data/bot.db ".backup '/tmp/bot.db.bak'"
 sudo tar -czf wbbot2-backup.tgz -C /opt config.json wbbot2/data
 ```
 
-To migrate: prepare the new machine → extract the backup into `APP_DIR` → run `./deploy.sh install`.
+To migrate: prepare the new machine -> extract the backup into `APP_DIR` -> run `./deploy.sh install`.
 
 ## 6. Troubleshooting
 
@@ -135,7 +135,7 @@ To migrate: prepare the new machine → extract the backup into `APP_DIR` → ru
 |---|---|
 | Service won't start | `journalctl -u wbbot2 -n 200 --no-pager`; `data/bot.log` |
 | Bot doesn't react | Look for `upd id=` / `poll` in logs; check network to `api.telegram.org`, set `tg_api_base` if needed |
-| Stuck on "processing…" | Upstream timeout or quota exhausted (402/503); test upstream with `curl` |
+| Stuck on "processing..." | Upstream timeout or quota exhausted (402/503); test upstream with `curl` |
 | Admin bot silent | Check `admin_bot.token`, `owner_ids`; `journalctl -u wbbot2admin` |
 | Web console blank | Must be opened over HTTPS; nginx proxying 8199; `admin_web.url` correct |
 | Payment not credited | `notify_url` public HTTPS; provider whitelist; check `orders` table and logs |
