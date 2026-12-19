@@ -422,6 +422,7 @@ REA_SPEC = [
             "required": ["keyword"]}}},
 ]
 TOOL_SPEC = TOOL_SPEC + REA_SPEC
+REA_NAMES = {"rea", "rea_tools"}
 
 
 # ------------------------------------------------------------ 破坏性命令护栏

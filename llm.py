@@ -264,10 +264,17 @@ class UpstreamError(Exception):
     """
 
     def __init__(self, code, msg, raw=None):
-        self.code = int(code or 0)
+        # 上游偶尔把错误码塞成字符串（实测 "upstream_stream_error"）：
+        # 直接 int() 会炸成 ValueError，把真正的上游错误吞掉。
+        try:
+            self.code = int(code or 0)
+            self.code_raw = ""
+        except (TypeError, ValueError):
+            self.code = 0
+            self.code_raw = str(code or "")[:80]
         self.msg = str(msg or "")
         self.raw = raw
-        super().__init__("上游错误 %s：%s" % (self.code, self.msg[:300]))
+        super().__init__("上游错误 %s：%s" % (self.code_raw or self.code, self.msg[:300]))
 
 
 VALID_TOOLS = ("run_shell", "run_python", "web_search", "fetch_url", "get_time")

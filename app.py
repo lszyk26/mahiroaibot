@@ -33,7 +33,7 @@ from storage import Store                      # noqa: E402
 from llm import (LLM, ApiError, StreamCut, UpstreamError, build_messages, EFFORT,  # noqa: E402
                  tail_refusal_cut, set_tool_names, STATE_LINE_RE,
                  looks_leaked, LEAK_MARKS)
-from tools import TOOL_SPEC, run_tool, HEX_NAMES, REV_NAMES   # noqa: E402
+from tools import TOOL_SPEC, run_tool, HEX_NAMES, REV_NAMES, REA_NAMES   # noqa: E402
 import pay                                     # noqa: E402
 import pay_ok                                  # noqa: E402
 import channels as chmod                        # noqa: E402
@@ -4408,7 +4408,8 @@ class Bot:
                "wafw00f_scan": "WAF 识别", "hydra_attack": "密码爆破",
                "apk_recon": "拆包分析", "jadx_decompile": "反编译",
                "smali_grep": "搜索 smali", "check_file": "校验文件",
-               "frida_check": "检查 frida 脚本", "toolchain": "工具链体检"}
+               "frida_check": "检查 frida 脚本", "toolchain": "工具链体检",
+               "rea": "REA 逆向工具", "rea_tools": "检索 REA 工具"}
 
     async def agent(self, messages, model, on_delta, holder, chat_id, uid,
                     use_tools=True, max_tokens=None, on_reason=None,
@@ -4673,7 +4674,8 @@ class Bot:
                 if (c["name"] not in ("run_shell", "run_python", "web_search",
                                       "fetch_url", "get_time")
                         and c["name"] not in HEX_NAMES
-                        and c["name"] not in REV_NAMES):
+                        and c["name"] not in REV_NAMES
+                        and c["name"] not in REA_NAMES):
                     # 名字吐坏也要回一条 tool 响应，否则 message 结构缺一块，
                     # 下一轮请求会被上游卡住（实测 17 秒后 timeout=True）。
                     log.warning("bad tool name uid=%s name=%r", uid, c["name"][:60])
