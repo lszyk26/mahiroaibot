@@ -11,6 +11,13 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/lszyk26/mahiroaibot/releases"><img alt="GitHub release" src="https://img.shields.io/github/v/release/lszyk26/mahiroaibot?style=flat-square&label=release"></a>
+  <a href="LICENSE"><img alt="许可证" src="https://img.shields.io/badge/license-Anti--Resale%20Source%201.0-blue?style=flat-square"></a>
+  <a href="https://github.com/lszyk26/mahiroaibot/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/lszyk26/mahiroaibot?style=flat-square&color=yellow"></a>
+  <a href="https://www.python.org/"><img alt="Python 3.10+" src="https://img.shields.io/badge/python-3.10%2B-blue?style=flat-square&logo=python&logoColor=white"></a>
+</p>
+
+<p align="center">
   点这里开始部署 👉 <a href="DEPLOY.zh-CN.md">部署文档</a>
 </p>
 
