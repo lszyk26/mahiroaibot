@@ -6,7 +6,7 @@
 # ============================================================
 """管理端 Mini App 后端（Telegram WebApp）。
 
-- 单独监听 127.0.0.1:8199（config.http.port），由 nginx 反代到你的 HTTPS 域名
+- 单独监听 127.0.0.1:8199（admin_web.port），由 nginx 反代到你的 HTTPS 域名
 - 页面公开，但 /api/* 一律要求签名 Cookie
 - 身份来自 Telegram initData（HMAC-SHA256，key=WebAppData），只放行 owner_ids
 - 所有查询走现有 Store / AdminBot 的 SQL，不另建一套业务库

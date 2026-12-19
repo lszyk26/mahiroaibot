@@ -63,7 +63,7 @@ sudo systemctl enable --now wbbot2 wbbot2admin
 - `owner_ids`：你的 Telegram 数字 ID 列表
 - `admin_bot.token` + `admin_bot.owner_ids`：管理端 Bot
 - `db` / `log`：建议用绝对路径 `/opt/wbbot2/data/...`（目录会自动创建）
-- `http.host` / `http.port`：支付回调 + 管理台 Web 的监听地址（默认 `127.0.0.1:8199`）
+- `http.host` / `http.port`：支付回调的监听地址（示例配置为 `127.0.0.1:8198`；管理台 Web 用 `admin_web.port`，默认 8199）
 - `model_whitelist` / `default_model`：模型白名单与默认模型（要和上游实际模型名一致）
 - `reload_token`：热重载接口令牌，请改成随机字符串
 
@@ -91,12 +91,12 @@ server {
 
 ### 支付回调（可选）
 
-`epay.notify_url` / `okpay.callback_url` 指向的公网域名需要反代到 `http.port`（默认 8199）的
+`epay.notify_url` / `okpay.callback_url` 指向的公网域名需要反代到 `http.port`（示例 8198）的
 `/wbbot2pay/` 路径，例如 nginx：
 
 ```nginx
 location ^~ /wbbot2pay/ {
-    proxy_pass http://127.0.0.1:8199/;
+    proxy_pass http://127.0.0.1:8198/;
     proxy_set_header Host $host;
     proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;

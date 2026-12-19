@@ -53,7 +53,7 @@ It works with any OpenAI-compatible API (official APIs, New API, One API, self-h
 - Multi-model routing (`channels` + `model_catalog`); billing by model multiplier / token usage / per-round rules
 - Credits: signup bonus, daily check-in, streak bonus, referral commission, redeem codes, top-up orders
 - Tool calling: search MCP, sandbox commands, reverse-engineering tools (toggleable in config)
-- Channel gate (optional), broadcasting, announcement summaries, OpenAI-compatible API keys (`apikey.py`)
+- Channel gate (optional), broadcasting, announcement summaries
 - Context management, conversation modes (system prompt presets), thinking depth control
 
 **Admin (`admin.py` + `adminweb.py`)**
@@ -66,7 +66,7 @@ It works with any OpenAI-compatible API (official APIs, New API, One API, self-h
 **Commercial foundation**
 
 - Payments: EPay V1 (Alipay / WeChat Pay), OKPay (USDT / TRX), with callback signature verification, active polling and idempotent crediting
-- Tiers (`tiers.py`), multi-level referral commission (`invite.py`), API key sales (`apikey.py`)
+- Tiers (`tiers.py`), multi-level referral commission (`invite.py`)
 - All data in local SQLite (`bot.db`, WAL mode, tables auto-created on first start) - no external database required
 
 ---
@@ -87,7 +87,6 @@ It works with any OpenAI-compatible API (official APIs, New API, One API, self-h
 | `pay.py` / `pay_ok.py` | EPay / OKPay payments |
 | `invite.py` / `tiers.py` / `tickets.py` / `timebase.py` | Referrals / tiers / tickets / time base |
 | `prompthub.py` + `prompt_jb.txt` | Prompt management (hot reload) and default system prompt |
-| `apikey.py` | OpenAI-compatible API keys for external clients |
 | `branding.py` | Project attribution / anti-resale watermark (**do not remove**) |
 | `config.example.json` | Configuration template (copy to `config.json` and edit) |
 | `requirements.txt` | Python dependencies |
@@ -201,7 +200,8 @@ Send `/start` to the admin bot in Telegram and tap the "open console" button.
 | `checkin` / `invite` | Daily check-in rewards / referral commission (can be disabled) |
 | `channel_gate` | Channel membership gate (optional; enabled only when `enabled: true`) |
 | `db` / `log` | SQLite database path and log path |
-| `http.host` / `http.port` | Embedded HTTP server (admin console / payment callbacks, default 127.0.0.1:8199) |
+| `http.host` / `http.port` | Embedded HTTP server for payment callbacks (example uses 127.0.0.1:8198) |
+| `admin_web.port` | Web admin console listen port (default 127.0.0.1:8199) |
 | `reload_token` | Token for the `/reload` hot-reload endpoint (use a random string) |
 | `epay` / `okpay` | Payment gateway settings (optional) |
 | `tools` / `search_mcp` / `search_token` | Tool calling and search MCP (optional) |
@@ -237,7 +237,7 @@ journalctl -u wbbot2 -f             # logs (or tail -f /opt/wbbot2/data/bot.log)
 ### Database
 
 `bot.db` is SQLite (WAL). Main tables: `users`, `daily`, `chats`, `history`, `credit_log`,
-`orders`, `redeem`, `checkin`, `invite_*`, `apikeys`, `tickets`, `modes`, `admin_audit`,
+`orders`, `redeem`, `checkin`, `invite_*`, `tickets`, `modes`, `admin_audit`,
 `usage_log`, `billing_log`.
 
 For backups, stop writes and use `sqlite3 bot.db ".backup backup.db"` for a consistent snapshot

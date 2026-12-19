@@ -53,7 +53,7 @@
 - 多模型路由（`channels` + `model_catalog`），按模型倍率 / token 用量 / 规则计费
 - 积分体系：注册送分、每日签到、连续签到奖励、邀请返佣、兑换码、充值订单
 - 工具调用：搜索 MCP、沙箱命令、逆向工具等（可在配置里开关）
-- 频道门槛（可选）、群发、公告总结、对外 OpenAI 兼容 API Key（`apikey.py`）
+- 频道门槛（可选）、群发、公告总结
 - 上下文管理、会话模式（系统提示词预设）、思考深度控制
 
 **管理端（`admin.py` + `adminweb.py`）**
@@ -66,7 +66,7 @@
 **商业化底座**
 
 - 支付：易支付 V1（支付宝 / 微信）、OKPay（USDT / TRX），带回调验签 + 主动查单 + 幂等入账
-- 套餐/档位（`tiers.py`）、邀请层级返佣（`invite.py`）、API Key 售卖（`apikey.py`）
+- 套餐/档位（`tiers.py`）、邀请层级返佣（`invite.py`）
 - 全部数据落在本地 SQLite（`bot.db`，WAL 模式，首次启动自动建表），无需额外数据库
 
 ---
@@ -87,7 +87,6 @@
 | `pay.py` / `pay_ok.py` | 易支付 / OKPay 支付 |
 | `invite.py` / `tiers.py` / `tickets.py` / `timebase.py` | 邀请 / 档位 / 工单 / 时间基准 |
 | `prompthub.py` + `prompt_jb.txt` | 提示词管理（热加载）与默认系统提示词 |
-| `apikey.py` | 对外 OpenAI 兼容 API Key |
 | `branding.py` | 项目署名 / 反倒卖水印（**请勿删除**） |
 | `config.example.json` | 配置模板（复制为 `config.json` 后填写） |
 | `requirements.txt` | Python 依赖 |
@@ -198,7 +197,8 @@ location / { proxy_pass http://127.0.0.1:8199; }
 | `checkin` / `invite` | 签到奖励 / 邀请返佣（可关） |
 | `channel_gate` | 频道门槛（可选；`enabled: true` 才启用） |
 | `db` / `log` | SQLite 数据库路径与日志路径 |
-| `http.host` / `http.port` | 内嵌 HTTP 服务（管理台 / 支付回调，默认 127.0.0.1:8199） |
+| `http.host` / `http.port` | 内嵌 HTTP 服务，用于支付回调（示例配置为 127.0.0.1:8198） |
+| `admin_web.port` | 管理台 Web 监听端口（默认 127.0.0.1:8199） |
 | `reload_token` | `/reload` 热重载接口的令牌（请改成随机串） |
 | `epay` / `okpay` | 支付通道配置（可选，不填就不用） |
 | `tools` / `search_mcp` / `search_token` | 工具调用与搜索 MCP（可选） |
@@ -234,7 +234,7 @@ journalctl -u wbbot2 -f             # 看日志（或 tail -f /opt/wbbot2/data/b
 ### 数据库
 
 `bot.db` 是 SQLite（WAL）。主要表：`users`、`daily`、`chats`、`history`、`credit_log`、
-`orders`、`redeem`、`checkin`、`invite_*`、`apikeys`、`tickets`、`modes`、`admin_audit`、
+`orders`、`redeem`、`checkin`、`invite_*`、`tickets`、`modes`、`admin_audit`、
 `usage_log`、`billing_log`。
 
 备份建议停写后用 `sqlite3 bot.db ".backup backup.db"` 做一致性快照（或连同 `-wal`、`-shm` 一起打包）。

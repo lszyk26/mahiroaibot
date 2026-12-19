@@ -63,7 +63,7 @@ sudo systemctl enable --now wbbot2 wbbot2admin
 - `owner_ids`: list of your Telegram numeric IDs
 - `admin_bot.token` + `admin_bot.owner_ids`: admin bot
 - `db` / `log`: use absolute paths under `/opt/wbbot2/data/...` (directory is created automatically)
-- `http.host` / `http.port`: bind address for payment callbacks + web console (default `127.0.0.1:8199`)
+- `http.host` / `http.port`: bind address for payment callbacks (example uses `127.0.0.1:8198`; the web console listens on `admin_web.port`, default 8199)
 - `model_whitelist` / `default_model`: model whitelist and default model (must match real upstream model names)
 - `reload_token`: token for the hot-reload endpoint; change it to a random string
 
@@ -92,11 +92,11 @@ And set `"admin_web": {"url": "https://admin.example.com/"}` in `config.json`.
 ### Payment callbacks (optional)
 
 The public domain used by `epay.notify_url` / `okpay.callback_url` must reverse-proxy
-the `/wbbot2pay/` path to `http.port` (default 8199), e.g.:
+the `/wbbot2pay/` path to `http.port` (example: 8198), e.g.:
 
 ```nginx
 location ^~ /wbbot2pay/ {
-    proxy_pass http://127.0.0.1:8199/;
+    proxy_pass http://127.0.0.1:8198/;
     proxy_set_header Host $host;
     proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;

@@ -171,6 +171,7 @@ async def save_stream(cfg, uid, name, fp, size, code=None):
     name = _clean_name(name)
     if name.lower().endswith(_DENY_EXT):
         raise ValueError("这个扩展名不允许上传")
+    cap = limit_mb(cfg) * 1024 * 1024
     idx = _load_index(cfg)
     code = code or _new_code(idx)
     d = _user_dir(cfg, uid)
@@ -200,6 +201,13 @@ async def save_stream(cfg, uid, name, fp, size, code=None):
                 chunk = chunk.encode("utf-8", "ignore")
             f.write(chunk)
             total += len(chunk)
+            if total > cap:
+                f.close()
+                try:
+                    os.remove(path)
+                except OSError:
+                    pass
+                raise ValueError("文件超过 %d MB 上限" % limit_mb(cfg))
             if left is not None:
                 left -= len(chunk)
         f.flush()

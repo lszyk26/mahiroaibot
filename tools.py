@@ -10,9 +10,11 @@ Python/Shell 跑在 /tmp/wbbot-sandbox 下，带超时与输出截断。
 """
 import asyncio
 import html
+import ipaddress
 import json
 import os
 import re
+import socket
 import subprocess
 import time
 import urllib.parse
@@ -632,6 +634,35 @@ def shell_allowed(cfg, uid):
             continue
     return False
 
+def _url_blocked(url):
+    """SSRF guard: only public http(s) URLs; block loopback / private / link-local / reserved."""
+    try:
+        u = urllib.parse.urlsplit(str(url or ""))
+    except Exception:
+        return "地址无效"
+    if u.scheme not in ("http", "https"):
+        return "只支持 http/https 链接"
+    host = (u.hostname or "").strip().lower()
+    if not host:
+        return "地址缺少主机名"
+    if host == "localhost" or host.endswith((".localhost", ".local", ".internal")):
+        return "禁止访问本机 / 内网地址"
+    try:
+        infos = socket.getaddrinfo(host, u.port or (443 if u.scheme == "https" else 80),
+                                   proto=socket.IPPROTO_TCP)
+    except Exception:
+        return "域名解析失败"
+    for info in infos:
+        try:
+            ip = ipaddress.ip_address(str(info[4][0]).split("%")[0])
+        except ValueError:
+            return "地址无效"
+        if (ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast
+                or ip.is_reserved or ip.is_unspecified):
+            return "禁止访问本机 / 内网地址"
+    return ""
+
+
 async def run_tool(name, args, session, cfg, uid):
     """执行一个工具调用，返回字符串结果（给模型看）。"""
     try:
@@ -683,15 +714,28 @@ async def run_tool(name, args, session, cfg, uid):
                              "search", {"q": q, "engine": "auto", "count": max(1, min(count, 10))})
             return out[:3500]
         if name == "fetch_url":
-            url = args.get("url", "")
+            url = str(args.get("url") or "").strip()
             max_chars = int(args.get("max_chars") or 8000)
-            async with session.get(url, headers={"User-Agent": UA},
-                                   timeout=aiohttp.ClientTimeout(total=60),
-                                   ssl=False) as r:
-                ctype = r.headers.get("Content-Type", "")
-                raw = await r.read()
-                text = raw.decode(r.charset or "utf-8", "ignore") if r.charset else \
-                    raw.decode("utf-8", "ignore")
+            raw = b""
+            ctype = ""
+            charset = None
+            for _hop in range(4):
+                why = _url_blocked(url)
+                if why:
+                    return "已拦截 fetch_url：%s" % why
+                async with session.get(url, headers={"User-Agent": UA},
+                                       timeout=aiohttp.ClientTimeout(total=60),
+                                       allow_redirects=False) as r:
+                    if r.status in (301, 302, 303, 307, 308) and r.headers.get("Location"):
+                        url = urllib.parse.urljoin(url, r.headers["Location"])
+                        continue
+                    ctype = r.headers.get("Content-Type", "")
+                    charset = r.charset
+                    raw = await r.read()
+                    break
+            else:
+                return "重定向次数过多，已放弃"
+            text = raw.decode(charset or "utf-8", "ignore")
             if "html" in ctype or text.lstrip().startswith("<"):
                 return _strip_html(text, min(max_chars, 4500))
             return text[:min(max_chars, 4500)]

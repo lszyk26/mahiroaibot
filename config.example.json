@@ -51,7 +51,7 @@
   "shell_users": [],
   "http": {
     "host": "127.0.0.1",
-    "port": 8199
+    "port": 8198
   },
   "reload_token": "<RANDOM_RELOAD_TOKEN>",
   "tg_api_base": "https://api.telegram.org",

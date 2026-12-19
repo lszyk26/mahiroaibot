@@ -7563,8 +7563,8 @@ class Bot:
     def admin_bot(self):
         """把 admin.py 的 AdminBot 拉进本进程，token 换成主 bot 的。
 
-        管理端独立 bot @zx_wb2_bot 被 Telegram 标记「违反 ToS」后，客户端打不开那个会话，
-        但主 bot 一切正常，所以管理面板改由主 bot 承载：owner 私聊发 /admin 进入。
+        管理端独立 bot 不可用（例如客户端打不开它的会话）时，管理面板可改由主 bot 承载：
+        owner 私聊发 /admin 进入。
         共用同一个 aiohttp 会话、同一份 cfg、同一个 sqlite 库，面板里的所有功能原样可用。
         """
         if self._abot is not None:
@@ -9228,7 +9228,7 @@ text-decoration:none;font-size:16px;font-weight:600}
 
         # 管理面板桥：owner 私聊 /admin 进面板（2026-11-26 起聊天端默认关闭，
         # 管理端统一走独立的管理端 bot（admin.py）；要临时恢复把 config.admin_bot.bridged_into_main 设成 true）
-        _bridge_on = bool((self.cfg.get("admin_bot") or {}).get("bridged_into_main", True))
+        _bridge_on = bool((self.cfg.get("admin_bot") or {}).get("bridged_into_main", False))
         if _bridge_on and chat["type"] == "private" and int(uid) in self.owner_ids:
             _c0 = (text or "").strip().split("@")[0].lower()
             if _c0 in ("/admin", "/mgr", "/管理", "/manage"):
