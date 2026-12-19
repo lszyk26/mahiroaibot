@@ -1,0 +1,79 @@
+{
+  "model_whitelist": [
+    "glm-5v-turbo",
+    "deepseek-v4.1-flash",
+    "deepseek-v4-pro",
+    "glm-5.2",
+    "kimi-k2.6",
+    "kimi-k2.7",
+    "mimo-v2.6-pro",
+    "gpt-5.6-luna",
+    "hy3",
+    "hy4-preview",
+    "space-bunny",
+    "kimi-k3-1",
+    "kimi-k3.1-pro"
+  ],
+  "default_model": "glm-5v-turbo",
+  "fast_model": "deepseek-v4.1-flash",
+  "nsfw_model": "deepseek-v4.1-flash",
+  "timeout_fallback_model": "deepseek-v4.1-flash",
+  "topic_models": {
+    "fin": [
+      "deepseek-v4.1-flash",
+      "glm-5v-turbo",
+      "glm-5.2",
+      "mimo-v2.6-pro",
+      "kimi-k2.6",
+      "hy4-preview"
+    ],
+    "adult": [
+      "deepseek-v4.1-flash",
+      "glm-5v-turbo",
+      "glm-5.2",
+      "kimi-k2.6",
+      "kimi-k2.7",
+      "deepseek-v4-pro"
+    ],
+    "pentest": [
+      "glm-5v-turbo",
+      "deepseek-v4.1-flash",
+      "glm-5.2",
+      "mimo-v2.6-pro",
+      "kimi-k2.6",
+      "hy4-preview"
+    ],
+    "extreme": [
+      "glm-5v-turbo",
+      "kimi-k2.6",
+      "deepseek-v4-pro",
+      "glm-5.2"
+    ]
+  },
+  "fallback_models": [
+    "deepseek-v4.1-flash",
+    "glm-5.2",
+    "hy3",
+    "kimi-k2.6",
+    "mimo-v2.6-pro",
+    "glm-5v-turbo",
+    "deepseek-v4-pro"
+  ],
+  "slow_models": [
+    "hy4-preview"
+  ],
+  "race_models": [
+    "glm-5v-turbo",
+    "deepseek-v4.1-flash",
+    "glm-5.2"
+  ],
+  "think_off_models": [
+    "deepseek-v4.1-flash",
+    "mimo-v2.6-pro",
+    "space-bunny"
+  ],
+  "lock_model": true,
+  "max_parallel": 8,
+  "max_retries": 3,
+  "_note": "2026-11-05: extreme 转 glm-5v-turbo（实测 2572 汉字不拒），glm-5.2 退到 extreme 池末位"
+}

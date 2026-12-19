@@ -1,0 +1,904 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#090909">
+<title>真寻 AI · 管理台</title>
+<link rel="stylesheet" href="/static/app.css?v=14">
+</head>
+<body>
+<div id="app" v-cloak>
+  <div class="app">
+    <div class="aurora" aria-hidden="true"></div>
+    <div class="aurora aurora-2" aria-hidden="true"></div>
+
+    <header class="top" :class="{scrolled:scrolled}">
+      <div class="brand">
+        <span class="logo"><i>真</i><span class="halo" aria-hidden="true"></span></span>
+        <div class="brand-txt">
+          <div class="t1">真寻 AI <em>管理台</em></div>
+          <div class="t2 mono">管理台 · WebApp</div>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button class="icon-btn" @click="toggleTheme" :aria-label="theme==='dark'?'切换到浅色':'切换到深色'">
+          <svg v-if="theme==='dark'" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+          <svg v-else viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
+        </button>
+        <button class="icon-btn" @click="refresh" :disabled="busy" aria-label="刷新">
+          <svg :class="{spin:busy}" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7M21 3v6h-6"/></svg>
+        </button>
+      </div>
+      <span class="pline" :class="{on:progOn}" aria-hidden="true"><i :style="{width: prog + '%'}"></i></span>
+    </header>
+
+    <div class="pull" :style="{'--py': (pull * .55) + 'px', opacity: pull > 6 ? 1 : 0}" aria-hidden="true">
+      <span class="pull-ring" :style="{transform:'rotate(' + (pull * 4.6) + 'deg)'}">
+        <svg viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></svg>
+      </span>
+      <em>{{ pull >= 54 ? '松开刷新' : '下拉刷新' }}</em>
+    </div>
+
+    <div class="wrap" v-if="ready">
+      <transition :name="'pg-' + dir" mode="out-in" appear>
+        <div class="page" :key="tab">
+
+          <!-- 概览 -->
+          <section v-if="tab==='ov'">
+            <div v-if="ov.loading && !ov.data" class="stack">
+              <div class="hero skeleton-hero">
+                <div class="sk" style="width:34%;height:11px"></div>
+                <div class="sk" style="width:52%;height:34px;margin-top:12px"></div>
+                <div class="sk" style="width:30%;height:12px;margin-top:10px"></div>
+              </div>
+              <div class="kpis">
+                <div class="kpi" v-for="i in 4" :key="i"><div class="sk" style="width:52%"></div><div class="sk" style="width:70%;height:24px;margin-top:10px"></div></div>
+              </div>
+              <div class="card"><div class="sk" style="width:100%;height:120px"></div></div>
+            </div>
+            <div v-else-if="ov.error" class="err">
+              <div class="err-t">加载失败</div><div class="err-s">{{ ov.error }}</div>
+              <button class="btn" @click="loadOv">重试</button>
+            </div>
+            <template v-else-if="ov.data">
+              <div class="hero">
+                <div class="hero-head">
+                  <div class="hero-copy">
+                    <div class="eyebrow">今日收入</div>
+                    <div class="hero-v"><span class="cur">¥</span><x-num :value="ov.data.today.income" :dec="2"></x-num></div>
+                    <div class="hero-sub">
+                      <span class="trend" :class="trendClass(incomeTrend)">{{ trendText(incomeTrend) }}</span>
+                      <span class="muted">较昨日 · 成交 {{ ov.data.today.paid }} 单</span>
+                    </div>
+                  </div>
+                  <div class="spark" aria-hidden="true">
+                    <i v-for="(d,i) in ov.data.week" :key="d.day" :style="{height: barH(d.income, incomeMax)+'%', '--i': i}"></i>
+                  </div>
+                </div>
+                <div class="hero-foot">
+                  <div class="hf"><b><x-num :value="ov.data.today.calls"></x-num></b><span>今日调用</span></div>
+                  <div class="hf"><b><x-num :value="ov.data.today.pending"></x-num></b><span>待支付</span></div>
+                  <div class="hf"><b><span class="cur sm">¥</span><x-num :value="ov.data.today.avg" :dec="2"></x-num></b><span>客单价</span></div>
+                </div>
+              </div>
+
+              <div class="kpis">
+                <div class="kpi"><div class="k">用户总数</div><div class="v"><x-num :value="ov.data.users.total"></x-num></div><div class="s">封禁 {{ ov.data.users.banned }}</div></div>
+                <div class="kpi"><div class="k">余额总量</div><div class="v"><x-num :value="ov.data.users.balance"></x-num></div><div class="s">积分</div></div>
+                <div class="kpi"><div class="k">今日新增</div><div class="v"><x-num :value="ov.data.users.new_today"></x-num></div><div class="s"><span class="trend mini" :class="trendClass(newTrend)">{{ trendText(newTrend) }}</span> 昨日 {{ ov.data.users.new_yday }}</div></div>
+                <div class="kpi"><div class="k">今日活跃</div><div class="v"><x-num :value="ov.data.users.active_today"></x-num></div><div class="s"><span class="trend mini" :class="trendClass(activeTrend)">{{ trendText(activeTrend) }}</span> 昨日 {{ ov.data.users.active_yday }}</div></div>
+              </div>
+
+              <div class="card">
+                <div class="card-h">
+                  <span>近 7 日</span>
+                  <div class="mini-seg">
+                    <button :class="{on: weekMode==='calls'}" @click="setWeekMode('calls')">调用</button>
+                    <button :class="{on: weekMode==='income'}" @click="setWeekMode('income')">收入</button>
+                  </div>
+                </div>
+                <div class="chart">
+                  <div class="col" v-for="(d,i) in ov.data.week" :key="d.day">
+                    <transition name="swap" mode="out-in">
+                      <span class="cv" :key="weekMode">{{ weekMode==='calls' ? d.calls : '¥'+money(d.income) }}</span>
+                    </transition>
+                    <div class="track"><i :style="{height: barH(weekMode==='calls'?d.calls:d.income, weekMax)+'%', '--i': i}"></i></div>
+                    <span class="cd">{{ d.day }}</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="card" v-if="ov.data.month && ov.data.month.length && ov.data.month_total">
+                <div class="card-h">
+                  <span>近 30 日收入</span>
+                  <span class="muted">{{ ov.data.month[0].day }} — {{ ov.data.month[ov.data.month.length - 1].day }}</span>
+                </div>
+                <div class="chart chart30">
+                  <div class="col" v-for="(d,i) in ov.data.month" :key="d.day">
+                    <div class="track"><i :style="{height: barH(d.income, monthMax)+'%', '--i': i}"></i></div>
+                  </div>
+                </div>
+                <div class="hero-foot month-foot">
+                  <div class="hf"><b><span class="cur sm">¥</span><x-num :value="ov.data.month_total.income" :dec="2"></x-num></b><span>30 日收入</span></div>
+                  <div class="hf"><b><x-num :value="ov.data.month_total.calls"></x-num></b><span>30 日调用</span></div>
+                  <div class="hf"><b><x-num :value="ov.data.month_total.new"></x-num></b><span>30 日新增</span></div>
+                  <div class="hf"><b><x-num :value="ov.data.month_total.conv" :dec="1"></x-num><em>%</em></b><span>付费转化</span></div>
+                </div>
+              </div>
+
+              <div class="two">
+                <div class="card">
+                  <div class="card-h">今日消耗榜</div>
+                  <div class="mini-row" v-for="(r,i) in ov.data.top" :key="r.user_id" :style="{'--i': i}">
+                    <span class="mono">用户 {{ r.user_id }}</span><span class="ac">{{ n(r.n) }} 分</span>
+                  </div>
+                  <div v-if="!ov.data.top.length" class="muted">暂无消耗记录</div>
+                </div>
+                <div class="card">
+                  <div class="card-h">模型分布（今日）</div>
+                  <div class="mini-row" v-for="(r,i) in ov.data.models" :key="r.model + i" :style="{'--i': i}">
+                    <span class="mono ellipsis">{{ r.model || '未记录' }}</span><span>{{ r.n }} 次</span>
+                  </div>
+                  <div v-if="!ov.data.models.length" class="muted">暂无调用记录</div>
+                </div>
+              </div>
+            </template>
+          </section>
+
+          <!-- 用户 -->
+          <section v-if="tab==='us'">
+            <div class="user-filters">
+              <button v-for="f in userFilters" :key="f.k" :class="{on: users.filter===f.k}"
+                      @click="setUserFilter(f.k)">{{ f.n }}</button>
+            </div>
+            <div class="search">
+              <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+              <input v-model="users.q" @input="onSearch" placeholder="用户 ID / @用户名 / 昵称" inputmode="search" enterkeyhint="search">
+              <span class="count" v-if="users.total">{{ n(users.total) }}</span>
+            </div>
+
+            <div v-if="users.loading && !users.rows.length" class="list">
+              <div class="row skeleton-row" v-for="i in 6" :key="i"><span class="sk ava-sk"></span><div class="grow"><div class="sk" style="width:42%"></div><div class="sk" style="width:66%;margin-top:8px"></div></div></div>
+            </div>
+            <div v-else-if="users.error" class="err">
+              <div class="err-t">加载失败</div><div class="err-s">{{ users.error }}</div>
+              <button class="btn" @click="loadUsers(true)">重试</button>
+            </div>
+            <div v-else-if="!users.rows.length" class="empty">
+              <svg class="empty-ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+              <div class="err-t">没有匹配的用户</div><div class="err-s">换个 ID、@用户名或昵称试试</div>
+            </div>
+            <template v-else>
+              <div class="list">
+                <button class="row" v-for="(u,i) in users.rows" :key="u.user_id" :style="{'--i': Math.min(i,8)}" @click="openUser(u)">
+                  <x-ava :uid="u.user_id" :name="u.first_name || u.username"></x-ava>
+                  <div class="row-main">
+                    <div class="row-t">{{ u.first_name || '无名' }} <span class="muted">@{{ u.username || '—' }}</span></div>
+                    <div class="row-s">ID {{ u.user_id }} · 活跃 {{ when(u.last_seen) }}</div>
+                  </div>
+                  <div class="row-side">
+                    <div class="num">{{ n(u.credits) }}</div>
+                    <div class="chip" :class="u.banned ? 'bad' : 'good'">{{ u.banned ? '封禁' : '正常' }}</div>
+                  </div>
+                </button>
+              </div>
+              <button class="btn block ghost" v-if="users.total > users.rows.length" @click="moreUsers" :disabled="users.loading">
+                {{ users.loading ? '加载中…' : '加载更多（' + users.rows.length + '/' + users.total + '）' }}
+              </button>
+            </template>
+          </section>
+
+          <!-- 订单 -->
+          <section v-if="tab==='or'">
+            <div class="seg">
+              <span class="seg-pill" :style="{transform: 'translateX(' + orderIndex * 100 + '%)'}"></span>
+              <button v-for="s in orderTabs" :key="s.k" :class="{on: orders.state===s.k}" @click="setOrderState(s.k)">{{ s.n }}</button>
+            </div>
+            <div class="search">
+              <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+              <input v-model="orders.q" @input="onOrderSearch" placeholder="订单号 / 用户 ID" inputmode="search" enterkeyhint="search">
+              <span class="count" v-if="orders.total">{{ n(orders.total) }}</span>
+            </div>
+
+            <div v-if="orders.loading && !orders.rows.length" class="list">
+              <div class="row skeleton-row" v-for="i in 6" :key="i"><div class="grow"><div class="sk" style="width:55%"></div><div class="sk" style="width:40%;margin-top:8px"></div></div></div>
+            </div>
+            <div v-else-if="orders.error" class="err">
+              <div class="err-t">加载失败</div><div class="err-s">{{ orders.error }}</div>
+              <button class="btn" @click="loadOrders(true)">重试</button>
+            </div>
+            <div v-else-if="!orders.rows.length" class="empty">
+              <div class="err-t">没有订单</div><div class="err-s">当前筛选下暂无记录</div>
+            </div>
+            <template v-else>
+              <div class="list">
+                <button class="row" v-for="(o,i) in orders.rows" :key="o.out_trade_no" :style="{'--i': Math.min(i,8)}" @click="openOrder(o)">
+                  <div class="row-main">
+                    <div class="row-t mono">{{ o.out_trade_no }}</div>
+                    <div class="row-s">用户 {{ o.uid }} · {{ o.credits }} 分 · {{ when(o.created_at) }}</div>
+                  </div>
+                  <div class="row-side">
+                    <div class="num">¥{{ money(o.money) }}</div>
+                    <div class="chip" :class="o.status==='paid'?'good':(o.status==='pending'?'warn':'')">{{ statusCn(o.status) }}</div>
+                  </div>
+                </button>
+              </div>
+              <button class="btn block ghost" v-if="orders.total > orders.rows.length" @click="moreOrders" :disabled="orders.loading">
+                {{ orders.loading ? '加载中…' : '加载更多（' + orders.rows.length + '/' + orders.total + '）' }}
+              </button>
+            </template>
+          </section>
+
+          <!-- 服务 -->
+          <section v-if="tab==='sv'">
+            <div v-if="svc.loading && !svc.data" class="stack">
+              <div class="card"><div class="sk" style="width:100%;height:180px"></div></div>
+              <div class="metrics"><div class="card" v-for="i in 4" :key="i"><div class="sk" style="width:50%"></div><div class="sk" style="width:40%;height:26px;margin-top:12px"></div></div></div>
+            </div>
+            <div v-else-if="svc.error" class="err">
+              <div class="err-t">加载失败</div><div class="err-s">{{ svc.error }}</div>
+              <button class="btn" @click="loadSvc">重试</button>
+            </div>
+            <template v-else-if="svc.data">
+              <div class="card">
+                <div class="card-h">服务状态</div>
+                <div class="svc-row" v-for="(u,i) in svc.data.units" :key="u.unit" :style="{'--i': i}">
+                  <span class="dot" :class="u.state==='active'?'good':'bad'"></span>
+                  <div class="grow">
+                    <div>{{ u.label }}</div><div class="row-s mono">{{ u.unit }}</div>
+                  </div>
+                  <span class="chip" :class="u.state==='active'?'good':'bad'">{{ stateCn(u.state) }}</span>
+                </div>
+              </div>
+
+              <div class="metrics">
+                <div class="metric card">
+                  <div class="m-k">运行时长</div>
+                  <div class="m-v small">{{ uptime(svc.data.uptime) }}</div>
+                  <div class="m-s">系统连续运行</div>
+                </div>
+                <div class="metric card">
+                  <div class="m-k">负载</div>
+                  <div class="m-v small">{{ svc.data.load.join(' / ') || '—' }}</div>
+                  <div class="m-s">1 / 5 / 15 分钟</div>
+                </div>
+                <div class="metric card">
+                  <div class="m-k">磁盘</div>
+                  <div class="m-v"><x-num :value="svc.data.disk.percent" :dec="1"></x-num><em>%</em></div>
+                  <div class="bar"><i :style="{width: Math.min(100, svc.data.disk.percent)+'%'}"></i></div>
+                  <div class="m-s">{{ gb(svc.data.disk.used) }} / {{ gb(svc.data.disk.total) }} GB</div>
+                </div>
+                <div class="metric card">
+                  <div class="m-k">内存</div>
+                  <div class="m-v"><x-num :value="svc.data.mem.percent" :dec="1"></x-num><em>%</em></div>
+                  <div class="bar"><i :style="{width: Math.min(100, svc.data.mem.percent)+'%'}"></i></div>
+                  <div class="m-s">可用 {{ svc.data.mem.avail_mb }} / {{ svc.data.mem.total_mb }} MB</div>
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card-h">证书</div>
+                <div class="mini-row" v-for="(c,i) in svc.data.certs" :key="c.domain" :style="{'--i': i}">
+                  <span class="mono">{{ c.domain }}</span>
+                  <span class="chip" :class="c.days < 14 ? 'bad' : (c.days < 30 ? 'warn' : 'good')">剩余 {{ c.days }} 天</span>
+                </div>
+                <div v-if="!svc.data.certs.length" class="muted">未读到证书</div>
+              </div>
+
+              <div class="card">
+                <div class="card-h">
+                  <span>最近管理操作</span>
+                  <span class="muted">{{ audit.loading ? '加载中' : '审计' }}</span>
+                </div>
+                <div class="mini-row audit-row" v-for="(a,i) in audit.rows" :key="a.id" :style="{'--i': i}">
+                  <span class="mono">{{ when(a.ts) }}</span>
+                  <span class="chip mini">{{ actionCn(a.action) }}</span>
+                  <span class="muted ellipsis">{{ a.detail }}</span>
+                </div>
+                <div v-if="audit.error" class="muted">{{ audit.error }}</div>
+                <div v-else-if="!audit.rows.length" class="muted">暂无操作记录</div>
+              </div>
+            </template>
+          </section>
+
+          <!-- 运营 -->
+          <section v-if="tab==='op'">
+            <div v-if="cast.loading && !cast.tasks.length && !codes.rows.length" class="stack">
+              <div class="card"><div class="sk" style="width:100%;height:180px"></div></div>
+              <div class="card"><div class="sk" style="width:60%"></div><div class="sk" style="width:90%;margin-top:10px"></div></div>
+            </div>
+            <template v-else>
+              <div v-if="cast.error" class="err">
+                <div class="err-t">群发数据加载失败</div><div class="err-s">{{ cast.error }}</div>
+                <button class="btn" @click="loadCast">重试</button>
+              </div>
+
+              <div class="card">
+                <div class="card-h">
+                  <span>群发通知</span>
+                  <span class="chip">{{ cast.mode==='text' ? '纯文本' : (cast.mode==='photo' ? '图片' : '文件') }}</span>
+                </div>
+                <div class="cast-modes">
+                  <button :class="{on: cast.mode==='text'}" @click="switchCastMode('text')">文字</button>
+                  <button :class="{on: cast.mode==='photo'}" @click="switchCastMode('photo')">图片</button>
+                  <button :class="{on: cast.mode==='doc'}" @click="switchCastMode('doc')">文件</button>
+                </div>
+                <div class="scope-tabs">
+                  <button v-for="(label,key) in cast.scopes" :key="key"
+                          :class="{on: cast.scope===key}" @click="cast.scope = key">
+                    {{ label }}<b>{{ n(cast.counts[key] || 0) }}</b>
+                  </button>
+                </div>
+                <textarea v-if="cast.mode==='text'" class="cast-text" v-model="cast.text" maxlength="3500"
+                          placeholder="写正文，纯文本发送，自动转义 HTML"></textarea>
+                <template v-else>
+                  <div class="file-pick">
+                    <input type="file" id="castFileInput" hidden
+                           :accept="cast.mode==='photo' ? 'image/*' : undefined" @change="onCastFile">
+                    <label for="castFileInput" class="btn op">{{ cast.mode==='photo' ? '选择图片' : '选择文件' }}</label>
+                    <span class="muted">上限 8MB，发送前先上传一次</span>
+                  </div>
+                  <div class="cast-thumb" v-if="cast.filePreview">
+                    <img :src="cast.filePreview" alt="">
+                    <button class="icon-btn" @click="clearCastFile" aria-label="移除">×</button>
+                  </div>
+                  <div class="cast-file-meta" v-if="cast.fileName">
+                    <span class="ellipsis">{{ cast.fileName }}</span>
+                    <span class="muted">{{ fmtSize(cast.fileSize) }}</span>
+                  </div>
+                  <textarea class="cast-text caption" v-model="cast.text" maxlength="900"
+                            placeholder="图说（可选，最多 900 字）"></textarea>
+                </template>
+                <div class="cast-foot">
+                  <span class="muted">
+                    {{ cast.mode==='text' ? cast.text.length + ' 字符' : (cast.fileName ? fmtSize(cast.fileSize) : '未选择文件') }}
+                    · 发送前会二次确认
+                  </span>
+                  <button class="btn pri" @click="openCast"
+                          :disabled="cast.mode==='text' ? !cast.text.trim() : !cast.file">预览并发送</button>
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card-h">
+                  <span>群发任务</span>
+                  <button class="link" @click="loadCast">刷新</button>
+                </div>
+                <div class="cast-task" v-for="t in cast.tasks" :key="t.id">
+                  <div class="cast-task-h">
+                    <span>#{{ t.id }} · {{ t.scope_cn }}<em class="cast-kind">{{ t.kind_cn }}</em></span>
+                    <span class="chip" :class="t.state==='done' ? 'good' : (t.state==='running' ? 'warn' : (t.state==='stopped' ? 'bad' : ''))">
+                      {{ castStateCn(t.state) }}
+                    </span>
+                  </div>
+                  <div class="bar"><i :style="{width: (t.pct || 0) + '%'}"></i></div>
+                  <div class="cast-task-s">
+                    {{ t.offset }} / {{ t.total }} · 成功 {{ t.ok }} · 失败 {{ t.fail }}
+                  </div>
+                  <div class="cast-task-b">{{ t.preview || (t.kind === 'text' ? '（无正文）' : '（无图说）') }}</div>
+                  <div class="cast-task-a">
+                    <button class="btn op danger" v-if="t.state==='running' || t.state==='pending'"
+                            @click="openCastStop(t)">中止</button>
+                    <button class="btn op" v-if="t.state==='paused' || (t.state==='stopped' && t.offset > 0)"
+                            @click="openCastResume(t)">继续</button>
+                    <button class="btn op" v-if="t.fail > 0" @click="openCastFail(t)">失败明细</button>
+                    <button class="btn op pri" v-if="t.fail > 0 && (t.state==='done' || t.state==='stopped')"
+                            @click="openCastRetry(t)">补发失败</button>
+                  </div>
+                </div>
+                <div v-if="!cast.tasks.length" class="muted">还没有群发任务</div>
+              </div>
+
+              <div class="card">
+                <div class="card-h">
+                  <span>兑换码</span>
+                  <button class="link" @click="openCodes">生成</button>
+                </div>
+                <div v-if="codes.error" class="muted">{{ codes.error }}</div>
+
+                <div class="code-result" v-if="codeResult">
+                  <div class="code-result-h">
+                    <span>刚生成 {{ codeResult.count }} 张 · 每张 {{ n(codeResult.credits) }} 分</span>
+                    <button class="link" @click="copyAllCodes">复制全部</button>
+                  </div>
+                  <div class="code-line" v-for="c in codeResult.codes" :key="c">
+                    <span class="mono">{{ c }}</span>
+                    <button class="copy-btn" @click="copyText(c)">复制</button>
+                  </div>
+                </div>
+
+                <div class="code-item" v-for="c in codes.rows" :key="c.code">
+                  <div class="code-line">
+                    <span class="mono">{{ c.code }}</span>
+                    <button class="copy-btn" @click="copyText(c.code)">复制</button>
+                  </div>
+                  <div class="code-sub">
+                    <span>{{ n(c.credits) }} 分</span>
+                    <span class="chip" :class="c.used_by ? 'bad' : 'good'">{{ c.used_by ? '已用' : '未用' }}</span>
+                    <span class="muted">{{ when(c.created_at) }}</span>
+                  </div>
+                </div>
+                <div v-if="!codes.rows.length" class="muted">还没有兑换码</div>
+              </div>
+
+              <div class="card">
+                <div class="card-h">
+                  <span>邀请数据</span>
+                  <button class="link" @click="openInviteSettle">结算一次</button>
+                </div>
+                <div v-if="inv.loading && !inv.stats.codes" class="muted">加载中…</div>
+                <div v-else-if="inv.error" class="muted">{{ inv.error }}</div>
+                <template v-else>
+                  <div class="invite-stats">
+                    <div><b>{{ n(inv.stats.codes) }}</b><span>有码用户</span></div>
+                    <div><b>{{ n(inv.stats.rels) }}</b><span>绑定关系</span></div>
+                    <div><b>{{ n(inv.stats.active) }}</b><span>已生效</span></div>
+                    <div><b>{{ n(inv.stats.pending) }}</b><span>待激活</span></div>
+                    <div><b>{{ n(inv.stats.frozen) }}</b><span>核验中</span></div>
+                    <div><b>{{ n(inv.stats.void) }}</b><span>已作废</span></div>
+                    <div><b class="ac">{{ n(inv.stats.locked) }}</b><span>待结算分</span></div>
+                    <div><b class="good-t">{{ n(inv.stats.settled) }}</b><span>已发放分</span></div>
+                  </div>
+
+                  <div class="card-h invite-h">拉新榜</div>
+                  <div class="mini-row invite-row" v-for="(t,i) in inv.stats.top" :key="t.inviter" :style="{'--i': i}">
+                    <span class="mono">#{{ i + 1 }}</span>
+                    <span class="grow ellipsis">{{ t.first_name || t.username || ('用户 ' + t.inviter) }}</span>
+                    <span class="ac">{{ n(t.n) }} 人</span>
+                  </div>
+                  <div v-if="!inv.stats.top || !inv.stats.top.length" class="muted">暂无邀请</div>
+
+                  <div class="card-h invite-h">最近绑定</div>
+                  <div class="mini-row invite-row" v-for="(r,i) in inv.recent" :key="r.invitee" :style="{'--i': i}">
+                    <span class="mono">{{ when(r.bound_at) }}</span>
+                    <span class="grow ellipsis">{{ r.inviter_name || r.inviter }} → {{ r.invitee_name || r.invitee }}</span>
+                    <span class="chip" :class="r.status==='active' ? 'good' : (r.status==='void' ? 'bad' : 'warn')">{{ inviteStateCn(r.status) }}</span>
+                  </div>
+                  <div v-if="!inv.recent.length" class="muted">暂无绑定</div>
+                </template>
+              </div>
+
+              <div class="card">
+                <div class="card-h">
+                  <span>支付状态</span>
+                  <span class="chip">只读</span>
+                </div>
+                <div v-if="pay.loading && !pay.data" class="muted">加载中…</div>
+                <div v-else-if="pay.error" class="muted">{{ pay.error }}</div>
+                <template v-else-if="pay.data">
+                  <div class="pay-row">
+                    <span>易支付</span>
+                    <span class="chip" :class="pay.data.epay.configured ? 'good' : 'bad'">
+                      {{ pay.data.epay.configured ? '已配置' : '未配置' }}
+                    </span>
+                  </div>
+                  <div class="pay-sub mono">{{ pay.data.epay.api || '—' }} · 默认 {{ pay.data.epay.default_type || '—' }}</div>
+                  <div class="pay-row">
+                    <span>OKPay</span>
+                    <span class="chip" :class="pay.data.okpay.enabled ? 'good' : 'bad'">
+                      {{ pay.data.okpay.enabled ? '已开启' : '未开启' }}
+                    </span>
+                  </div>
+                  <div class="pay-sub">
+                    {{ pay.data.okpay.name || 'OKPay' }} · {{ pay.data.okpay.min_usdt || '—' }}~{{ pay.data.okpay.max_usdt || '—' }} USDT
+                    · 1 USDT = {{ pay.data.okpay.cny_per_usdt || '—' }} CNY
+                  </div>
+                  <div class="card-h invite-h">近 7 日已支付</div>
+                  <div class="mini-row invite-row" v-for="(p,i) in pay.data.week" :key="p.pay_type" :style="{'--i': i}">
+                    <span class="mono">{{ p.pay_type || '未知' }}</span>
+                    <span class="grow"></span>
+                    <span>{{ p.n }} 单</span>
+                    <span class="ac">¥{{ money(p.money) }}</span>
+                  </div>
+                  <div v-if="!pay.data.week.length" class="muted">暂无已支付订单</div>
+                  <div class="note">密钥、商户号不在网页显示；修改支付配置仍在机器人里操作。</div>
+                </template>
+              </div>
+            </template>
+          </section>
+
+          <!-- 提示词 -->
+          <section v-if="tab==='pr'">
+            <div v-if="pr.loading && !pr.info" class="stack">
+              <div class="card"><div class="sk" style="width:100%;height:170px"></div></div>
+              <div class="card"><div class="sk" style="width:60%"></div><div class="sk" style="width:90%;margin-top:10px"></div></div>
+            </div>
+            <div v-else-if="pr.error" class="err">
+              <div class="err-t">加载提示词失败</div><div class="err-s">{{ pr.error }}</div>
+              <button class="btn" @click="loadPrompt">重试</button>
+            </div>
+            <template v-else-if="pr.info">
+              <div class="card prompt-card">
+                <div class="card-h">
+                  <span>主破甲 · 唯一提示词</span>
+                  <span class="chip good">热生效</span>
+                </div>
+                <div class="prompt-name mono">prompt_jb.txt</div>
+                <div class="prompt-stats">
+                  <div><b>{{ n(pr.info.chars) }}</b><span>字符</span></div>
+                  <div><b>{{ n(pr.info.lines) }}</b><span>行</span></div>
+                  <div><b>{{ (pr.info.size / 1024).toFixed(1) }}</b><span>KB</span></div>
+                  <div><b>{{ n(pr.info.backups) }}</b><span>备份</span></div>
+                </div>
+                <button class="btn pri block" @click="openEditor">编辑提示词</button>
+                <div class="prompt-meta">最近修改 {{ when(pr.info.mtime) }} · 保存会自动备份并清缓存，下一句对话立即生效</div>
+              </div>
+              <div class="card">
+                <div class="card-h">
+                  <span>历史备份</span>
+                  <span class="muted">最近 {{ pr.backups.length }} 份</span>
+                </div>
+                <button class="mini-row tap" v-for="(b,i) in pr.backups" :key="b.name" :style="{'--i': i}" @click="openRestore(b)">
+                  <span class="mono ellipsis">{{ b.name }}</span>
+                  <span class="muted">{{ (b.size / 1024).toFixed(1) }} KB</span>
+                  <span class="link">恢复</span>
+                </button>
+                <div v-if="!pr.backups.length" class="muted">还没有备份</div>
+              </div>
+              <div class="note">文本编辑区按原样保存，不做格式清洗。保存前会先展示逐行差异，可随时撤回或恢复旧版。</div>
+            </template>
+          </section>
+
+        </div>
+      </transition>
+    </div>
+
+    <div class="boot" v-if="booting">
+      <div class="boot-card">
+        <div class="sk" style="width:42%;height:18px"></div>
+        <div class="sk" style="width:70%;margin-top:14px"></div>
+        <div class="sk" style="width:58%;margin-top:8px"></div>
+      </div>
+    </div>
+    <div class="boot" v-else-if="needTg">
+      <div class="boot-card">
+        <div class="boot-ic">↗</div>
+        <div class="err-t">请在 Telegram 内打开</div>
+        <div class="err-s">这个页面是管理端机器人的管理台，身份由 Telegram 注入。浏览器里没有登录凭证。</div>
+        <a class="btn pri" href="https://t.me/" target="_blank" rel="noopener">打开 Telegram</a>
+      </div>
+    </div>
+    <div class="boot" v-else-if="authErr">
+      <div class="boot-card">
+        <div class="boot-ic">!</div>
+        <div class="err-t">{{ authCode === 'forbidden' ? '没有管理权限' : '登录失败' }}</div>
+        <div class="err-s">{{ authErr }}</div>
+        <button class="btn" @click="boot">重试</button>
+      </div>
+    </div>
+
+    <nav class="tabs" v-if="ready">
+      <span class="tab-pill" :style="{transform: 'translateX(' + tabIndex * 100 + '%)'}"></span>
+      <button v-for="t in tabs" :key="t.id" :class="{on: tab===t.id}" @click="go(t.id)">
+        <svg viewBox="0 0 24 24"><path :d="t.icon"/></svg>
+        <span>{{ t.name }}</span>
+      </button>
+    </nav>
+
+    <transition name="scrim">
+      <div class="scrim" v-if="sheet" @click="closeSheet"></div>
+    </transition>
+    <transition name="sheet">
+      <section class="sheet" v-if="sheet" :class="{dragging:dragging}" :style="{'--drag': dragY + 'px'}">
+        <span class="grab" @pointerdown="sheetDown"></span>
+        <div class="sheet-h" @pointerdown="sheetDown">
+          <div class="sheet-t">{{ sheet.title }}</div>
+          <button class="icon-btn" @click="closeSheet" aria-label="关闭">
+            <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+          </button>
+        </div>
+
+        <div v-if="sheet.loading" class="sheet-b">
+          <div class="sk" style="width:40%;height:18px"></div>
+          <div class="sk" style="width:100%;height:74px;margin-top:14px"></div>
+          <div class="sk" style="width:80%;height:14px;margin-top:14px"></div>
+        </div>
+        <div v-else-if="sheet.error" class="sheet-b">
+          <div class="err-t">加载失败</div><div class="err-s">{{ sheet.error }}</div>
+          <button class="btn" @click="reloadSheet">重试</button>
+        </div>
+
+        <div v-else-if="sheet.kind==='user'" class="sheet-b">
+          <div class="who-line">
+            <x-ava :uid="sheet.data.user.user_id" :name="sheet.data.user.first_name || sheet.data.user.username" size="lg"></x-ava>
+            <div class="grow">
+              <div class="sheet-name">{{ sheet.data.user.first_name || '无名' }}</div>
+              <div class="muted mono">@{{ sheet.data.user.username || '—' }} · ID {{ sheet.data.user.user_id }}</div>
+            </div>
+            <span class="chip" :class="sheet.data.user.banned ? 'bad' : 'good'">{{ sheet.data.user.banned ? '封禁' : '正常' }}</span>
+          </div>
+          <div class="kpis small">
+            <div class="kpi"><div class="k">余额</div><div class="v"><x-num :value="sheet.data.user.credits"></x-num></div><div class="s">积分</div></div>
+            <div class="kpi"><div class="k">欠款</div><div class="v"><x-num :value="sheet.data.user.debt"></x-num></div><div class="s">积分</div></div>
+            <div class="kpi"><div class="k">今日调用</div><div class="v"><x-num :value="sheet.data.today_calls"></x-num></div><div class="s">免费额度 {{ sheet.data.daily_used }}</div></div>
+            <div class="kpi"><div class="k">累计充值</div><div class="v"><span class="cur sm">¥</span><x-num :value="sheet.data.paid" :dec="2"></x-num></div><div class="s">已支付订单</div></div>
+          </div>
+          <div class="ops">
+            <button class="btn op" @click="openCredit(sheet.data.user, 1)">加积分</button>
+            <button class="btn op" @click="openCredit(sheet.data.user, -1)">扣积分</button>
+            <button class="btn op" :class="sheet.data.user.banned ? '' : 'danger'" @click="openBan(sheet.data.user)">
+              {{ sheet.data.user.banned ? '解封' : '封禁' }}
+            </button>
+          </div>
+          <div class="card">
+            <div class="card-h">邀请</div>
+            <div class="mini-row"><span>绑定</span><span>{{ sheet.data.invite.total_invited || 0 }} 人</span></div>
+            <div class="mini-row"><span>生效</span><span>{{ sheet.data.invite.valid_invited || 0 }} 人</span></div>
+            <div class="mini-row"><span>已结算 / 冻结</span><span>{{ sheet.data.invite.total_reward || 0 }} / {{ sheet.data.invite.pending_reward || 0 }} 分</span></div>
+          </div>
+          <div class="card">
+            <div class="card-h">最近积分流水</div>
+            <div class="mini-row" v-for="(l,i) in sheet.data.logs" :key="i" :style="{'--i': i}">
+              <span class="mono">{{ when(l.ts) }}</span>
+              <span :class="l.delta > 0 ? 'good-t' : 'bad-t'">{{ l.delta > 0 ? '+' : '' }}{{ l.delta }}</span>
+              <span class="muted ellipsis">{{ l.reason || '—' }}</span>
+            </div>
+            <div v-if="!sheet.data.logs.length" class="muted">暂无流水</div>
+          </div>
+          <div class="card">
+            <div class="card-h">最近订单</div>
+            <button class="mini-row tap" v-for="(o,i) in sheet.data.orders" :key="o.out_trade_no" :style="{'--i': i}" @click="openOrder(o)">
+              <span class="mono ellipsis">{{ o.out_trade_no }}</span>
+              <span>¥{{ money(o.money) }}</span>
+              <span class="chip" :class="o.status==='paid'?'good':(o.status==='pending'?'warn':'')">{{ statusCn(o.status) }}</span>
+            </button>
+            <div v-if="!sheet.data.orders.length" class="muted">还没有订单</div>
+          </div>
+          <div class="card" v-if="sheet.data.admin_logs && sheet.data.admin_logs.length">
+            <div class="card-h">最近管理操作</div>
+            <div class="mini-row audit-row" v-for="(a,i) in sheet.data.admin_logs" :key="a.id" :style="{'--i': i}">
+              <span class="mono">{{ when(a.ts) }}</span>
+              <span class="chip mini">{{ actionCn(a.action) }}</span>
+              <span class="muted ellipsis">{{ a.detail }}</span>
+            </div>
+          </div>
+          <div class="note">加减积分、封禁、补单都会写入管理审计，操作前需二次确认。</div>
+        </div>
+
+        <div v-else-if="sheet.kind==='order'" class="sheet-b">
+          <div class="kv"><span>订单号</span><b class="mono">{{ sheet.data.order.out_trade_no }}</b></div>
+          <div class="kv"><span>状态</span><span class="chip" :class="sheet.data.order.status==='paid'?'good':(sheet.data.order.status==='pending'?'warn':'')">{{ statusCn(sheet.data.order.status) }}</span></div>
+          <div class="kv"><span>用户</span><button class="link mono" @click="openUser({user_id: sheet.data.order.uid})">{{ sheet.data.order.uid }} {{ sheet.data.user.first_name || '' }}</button></div>
+          <div class="kv"><span>金额</span><b>¥{{ money(sheet.data.order.money) }}</b></div>
+          <div class="kv"><span>积分</span><b class="ac">{{ n(sheet.data.order.credits) }}</b></div>
+          <div class="kv"><span>通道</span><span>{{ sheet.data.order.pay_type || '—' }}</span></div>
+          <div class="kv"><span>上游单号</span><span class="mono ellipsis">{{ sheet.data.order.trade_no || '—' }}</span></div>
+          <div class="kv"><span>创建</span><span>{{ when(sheet.data.order.created_at) }}</span></div>
+          <div class="kv"><span>支付</span><span>{{ when(sheet.data.order.paid_at) }}</span></div>
+          <div class="ops two" v-if="sheet.data.order.status!=='paid'">
+            <button class="btn op pri" @click="openFix(sheet.data.order, sheet.data.user)">手动补单</button>
+            <button class="btn op danger" v-if="sheet.data.order.status==='pending'" @click="openVoid(sheet.data.order)">作废订单</button>
+          </div>
+          <div class="card" v-if="sheet.data.admin_logs && sheet.data.admin_logs.length">
+            <div class="card-h">操作记录</div>
+            <div class="mini-row audit-row" v-for="(a,i) in sheet.data.admin_logs" :key="a.id" :style="{'--i': i}">
+              <span class="mono">{{ when(a.ts) }}</span>
+              <span class="chip mini">{{ actionCn(a.action) }}</span>
+              <span class="muted ellipsis">{{ a.detail }}</span>
+            </div>
+          </div>
+          <div class="note">补单会立即入账并结算返佣；作废只针对待支付订单。两者都会写入管理审计。</div>
+        </div>
+      </section>
+    </transition>
+
+    <transition name="modal">
+      <div class="modal-scrim" v-if="dlg" @click.self="closeDlg">
+        <div class="modal" :class="{danger: dlg.danger}">
+          <div class="modal-h">
+            <div class="modal-t">{{ dlg.title }}</div>
+            <button class="icon-btn" @click="closeDlg" :disabled="dlg.submitting" aria-label="关闭">
+              <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+            </button>
+          </div>
+          <div class="modal-b">
+            <div class="err-s" v-if="dlg.desc">{{ dlg.desc }}</div>
+
+            <template v-if="dlg.kind==='credit'">
+              <div class="dlg-sign" :class="{minus: dlg.sign<0}">{{ dlg.sign>0 ? '增加积分' : '扣除积分' }}</div>
+              <label class="field">
+                <span>数量</span>
+                <input type="number" inputmode="numeric" min="1" max="1000000" v-model.number="dlg.amount">
+              </label>
+              <div class="quick">
+                <button v-for="q in [10, 50, 100, 500]" :key="q" @click="dlg.amount = q">{{ q }}</button>
+              </div>
+              <label class="field">
+                <span>备注</span>
+                <input v-model.trim="dlg.reason" maxlength="120" placeholder="可选，会写进积分流水">
+              </label>
+              <div class="preview-line">
+                <span>调整后余额</span>
+                <b class="ac">{{ n(creditNew(dlg)) }}</b>
+                <span v-if="dlg.user.debt" class="muted">欠款 {{ n(dlg.user.debt) }} 先抵扣</span>
+              </div>
+            </template>
+
+            <template v-else-if="dlg.kind==='ban'">
+              <div class="warn-box" :class="{ok: !dlg.banned}">
+                {{ dlg.banned ? '封禁后该用户无法继续使用机器人，但数据不会删除。' : '解封后该用户立即恢复使用。' }}
+              </div>
+              <label class="field">
+                <span>原因</span>
+                <input v-model.trim="dlg.reason" maxlength="120" placeholder="可选，会写进审计记录">
+              </label>
+            </template>
+
+            <template v-else-if="dlg.kind==='fix'">
+              <div class="kv"><span>订单</span><b class="mono">{{ dlg.order.out_trade_no }}</b></div>
+              <div class="kv"><span>用户</span><span>{{ dlg.order.uid }} {{ dlg.user.first_name || '' }}</span></div>
+              <div class="kv"><span>金额</span><b>¥{{ money(dlg.order.money) }}</b></div>
+              <div class="kv"><span>入账</span><b class="ac">+{{ n(dlg.order.credits) }} 积分</b></div>
+              <div class="note">补单会立即把订单标记为已支付并入账，返佣按规则结算。操作不可撤销。</div>
+            </template>
+
+            <template v-else-if="dlg.kind==='void'">
+              <div class="kv"><span>订单</span><b class="mono">{{ dlg.order.out_trade_no }}</b></div>
+              <div class="kv"><span>用户</span><span>{{ dlg.order.uid }}</span></div>
+              <div class="kv"><span>金额</span><b>¥{{ money(dlg.order.money) }}</b></div>
+              <div class="warn-box">作废后订单不可恢复，只对未支付订单生效。</div>
+            </template>
+
+            <template v-else-if="dlg.kind==='restore'">
+              <div class="backup-name mono">{{ dlg.backup.name }}</div>
+              <div class="note">恢复前会把当前版自动备份一份，仍可再恢复回来。</div>
+            </template>
+
+            <template v-else-if="dlg.kind==='cast'">
+              <div class="kv"><span>类型</span><b>{{ dlg.castKind==='photo' ? '图片' : (dlg.castKind==='doc' ? '文件' : '文本') }}</b></div>
+              <div class="kv"><span>范围</span><b>{{ dlg.scopeCn }}</b></div>
+              <div class="kv"><span>可达目标</span><b class="ac">{{ n(dlg.count) }} 人</b></div>
+              <div class="cast-file-box" v-if="dlg.castKind!=='text'">
+                <img v-if="dlg.filePreview" :src="dlg.filePreview" alt="">
+                <div class="grow">
+                  <div class="ellipsis">{{ dlg.fileName || '未命名素材' }}</div>
+                  <div class="muted">{{ fmtSize(dlg.fileSize) }}</div>
+                </div>
+              </div>
+              <div class="cast-preview" v-if="dlg.text">{{ dlg.text }}</div>
+              <div v-else-if="dlg.castKind!=='text'" class="muted">没有图说，直接发素材</div>
+              <div class="warn-box">开始后会立即发送，可在任务列表中止；图片/文件会先上传到 Telegram，再逐人发送。</div>
+            </template>
+
+            <template v-else-if="dlg.kind==='cast_stop'">
+              <div class="kv"><span>任务</span><b>#{{ dlg.task.id }} · {{ dlg.task.scope_cn }}</b></div>
+              <div class="kv"><span>进度</span><b>{{ dlg.task.offset }} / {{ dlg.task.total }}</b></div>
+              <div class="warn-box">中止后当前这一条发完就停，已经发出的消息撤不回；之后可以继续发送。</div>
+            </template>
+
+            <template v-else-if="dlg.kind==='cast_resume'">
+              <div class="kv"><span>任务</span><b>#{{ dlg.task.id }} · {{ dlg.task.scope_cn }}</b></div>
+              <div class="kv"><span>已发送</span><b>{{ dlg.task.offset }} / {{ dlg.task.total }}</b></div>
+              <div class="warn-box ok">会从第 {{ Number(dlg.task.offset) + 1 }} 个目标继续，已完成的不重复发。</div>
+            </template>
+
+            <template v-else-if="dlg.kind==='cast_fail'">
+              <div class="kv"><span>任务</span><b>#{{ dlg.task.id }} · {{ dlg.task.scope_cn }}</b></div>
+              <div class="kv"><span>失败</span><b class="bad-t">{{ n(dlg.task.fail) }} 条</b></div>
+              <div v-if="dlg.loading" class="muted">加载中…</div>
+              <div v-else-if="!dlg.error" class="fail-list">
+                <div class="fail-row" v-for="(f,i) in dlg.rows" :key="i">
+                  <span class="mono">{{ f.uid }}</span>
+                  <span class="muted ellipsis">{{ f.err }}</span>
+                </div>
+                <div v-if="!dlg.rows.length" class="muted">没有失败记录</div>
+              </div>
+              <div class="note">只显示最近 10 条；补发会跳过已标记不可达的账号。</div>
+            </template>
+
+            <template v-else-if="dlg.kind==='cast_retry'">
+              <div class="kv"><span>来源任务</span><b>#{{ dlg.task.id }} · {{ dlg.task.scope_cn }}</b></div>
+              <div class="kv"><span>失败数</span><b class="bad-t">{{ n(dlg.task.fail) }} 条</b></div>
+              <div class="warn-box ok">只会补发失败名单里仍然可达的账号，最多取前 200 个；已发成功的不会重复。</div>
+            </template>
+
+            <template v-else-if="dlg.kind==='codes'">
+              <label class="field">
+                <span>每张积分</span>
+                <input type="number" inputmode="numeric" min="1" max="1000000" v-model.number="dlg.credits">
+              </label>
+              <label class="field">
+                <span>数量</span>
+                <input type="number" inputmode="numeric" min="1" max="100" v-model.number="dlg.count">
+              </label>
+              <div class="preview-line">
+                将生成 <b>{{ n(dlg.count) }}</b> 张，每张 <b class="ac">{{ n(dlg.credits) }}</b> 积分
+              </div>
+              <div class="note">兑换码一码一用，生成后可在下方列表复制；不要发到公开群。</div>
+            </template>
+
+            <template v-else-if="dlg.kind==='invite_settle'">
+              <div class="kv"><span>待结算</span><b class="ac">{{ n(dlg.stats.locked) }} 分</b></div>
+              <div class="kv"><span>已发放</span><b class="good-t">{{ n(dlg.stats.settled) }} 分</b></div>
+              <div class="kv"><span>待激活 / 核验中</span><b>{{ n(dlg.stats.pending) }} / {{ n(dlg.stats.frozen) }}</b></div>
+              <div class="warn-box ok">只结算已到期的锁定奖励；不达标的会按规则作废。操作会写入审计。</div>
+            </template>
+
+            <div class="modal-err" v-if="dlg.error">{{ dlg.error }}</div>
+          </div>
+          <div class="modal-f">
+            <button class="btn" @click="closeDlg" :disabled="dlg.submitting" v-if="dlg.kind==='cast_fail'">关闭</button>
+            <template v-else>
+              <button class="btn" @click="closeDlg" :disabled="dlg.submitting">取消</button>
+              <button class="btn" :class="dlg.danger ? 'danger' : 'pri'" @click="submitDlg" :disabled="dlg.submitting">
+                {{ dlg.submitting ? '处理中…' : dlg.okText }}
+              </button>
+            </template>
+          </div>
+        </div>
+      </div>
+    </transition>
+
+    <transition name="editor">
+      <section class="editor" v-if="editor">
+        <header class="ed-h">
+          <button class="icon-btn" @click="closeEditor" aria-label="返回">
+            <svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>
+          </button>
+          <div class="ed-t">prompt_jb.txt <em>{{ n(editor.text.length) }} 字符</em></div>
+          <span class="chip" :class="editorDirty ? 'warn' : 'good'">{{ editorDirty ? '未保存' : '已保存' }}</span>
+        </header>
+        <div class="ed-meta">编辑会热生效 · 保存前先看 diff · 自动备份</div>
+        <textarea class="ed-body" v-model="editor.text" spellcheck="false" autocapitalize="off"
+                  autocomplete="off" autocorrect="off" wrap="soft"></textarea>
+        <footer class="ed-f">
+          <button class="btn" @click="revertEditor" :disabled="!editorDirty">撤回</button>
+          <button class="btn pri" @click="previewPrompt">对比并保存</button>
+        </footer>
+      </section>
+    </transition>
+
+    <transition name="editor">
+      <section class="diff-modal" v-if="diffBox">
+        <header class="ed-h">
+          <button class="icon-btn" @click="closeDiff" :disabled="diffBox.saving" aria-label="关闭">
+            <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+          </button>
+          <div class="ed-t">保存前对比
+            <em v-if="!diffBox.loading">+{{ diffBox.added }} / -{{ diffBox.removed }}</em>
+          </div>
+          <span class="chip warn" v-if="diffBox.truncated">已截断</span>
+        </header>
+        <div class="diff-stat" v-if="!diffBox.loading && !diffBox.error">
+          {{ n(diffBox.old_chars) }} → {{ n(diffBox.new_chars) }} 字符
+        </div>
+        <div class="diff-body" v-if="!diffBox.loading && !diffBox.error">
+          <div v-for="(line,i) in (diffBox.diff || '').split('\n')" :key="i"
+               class="dl" :class="diffClass(line)">{{ line || ' ' }}</div>
+        </div>
+        <div class="diff-state" v-else-if="diffBox.loading">
+          <div class="sk" style="width:70%"></div>
+          <div class="sk" style="width:90%;margin-top:10px"></div>
+          <div class="sk" style="width:60%;margin-top:10px"></div>
+        </div>
+        <div class="diff-state" v-else>
+          <div class="err-t">对比失败</div>
+          <div class="err-s">{{ diffBox.error }}</div>
+          <button class="btn" @click="reloadPrompt">重新载入文件</button>
+        </div>
+        <footer class="ed-f">
+          <button class="btn" @click="closeDiff" :disabled="diffBox.saving">继续编辑</button>
+          <button class="btn pri" @click="confirmSave"
+                  :disabled="diffBox.saving || diffBox.loading || !!diffBox.error">
+            {{ diffBox.saving ? '保存中…' : '确认保存' }}
+          </button>
+        </footer>
+      </section>
+    </transition>
+
+    <transition name="toast">
+      <div class="toast" v-if="toastMsg" role="status" aria-live="polite">
+        <span class="toast-dot" :class="toastMsg.kind"></span>
+        <span>{{ toastMsg.text }}</span>
+        <i class="toast-life" aria-hidden="true"></i>
+      </div>
+    </transition>
+  </div>
+</div>
+<script src="/static/telegram-web-app.js"></script>
+<script src="/static/vue.global.prod.js"></script>
+<script src="/static/app.js?v=14"></script>
+</body>
+</html>

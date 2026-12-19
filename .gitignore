@@ -1,0 +1,24 @@
+# 永远不要提交配置与数据（含 Bot Token / API Key / 用户数据）
+config.json
+data/
+*.db
+*.db-wal
+*.db-shm
+*.log
+.env
+.env.*
+venv/
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.bak*
+*.orig
+*.pre-*
+*.pem
+*.key
+*.crt
+*.p12
+*secret*
+.snapshots/
+.DS_Store

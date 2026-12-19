@@ -1,0 +1,279 @@
+[
+ {
+  "type": "function",
+  "function": {
+   "name": "nmap_scan",
+   "description": "HexStrike Execute an enhanced Nmap scan against a target with real-time logging. Args: target: The IP address or hostname to scan scan_type: Scan type (e.g., -sV for version detection, -sC for scripts) ports: Comma-separated list ",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "string",
+      "description": "Target"
+     },
+     "scan_type": {
+      "type": "string",
+      "description": "Scan Type"
+     },
+     "ports": {
+      "type": "string",
+      "description": "Ports"
+     },
+     "additional_args": {
+      "type": "string",
+      "description": "Additional Args"
+     }
+    },
+    "required": [
+     "target"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "ffuf_scan",
+   "description": "HexStrike Execute FFuf for web fuzzing with enhanced logging. Args: url: The target URL wordlist: Wordlist file to use mode: Fuzzing mode (directory, vhost, parameter) match_codes: HTTP status codes to match additional_args: Addit",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "url": {
+      "type": "string",
+      "description": "Url"
+     },
+     "wordlist": {
+      "type": "string",
+      "description": "Wordlist"
+     },
+     "mode": {
+      "type": "string",
+      "description": "Mode"
+     },
+     "match_codes": {
+      "type": "string",
+      "description": "Match Codes"
+     },
+     "additional_args": {
+      "type": "string",
+      "description": "Additional Args"
+     }
+    },
+    "required": [
+     "url"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "nuclei_scan",
+   "description": "HexStrike Execute Nuclei vulnerability scanner with enhanced logging and real-time progress. Args: target: The target URL or IP severity: Filter by severity (critical,high,medium,low,info) tags: Filter by tags (e.g. cve,rce,lfi) t",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "string",
+      "description": "Target"
+     },
+     "severity": {
+      "type": "string",
+      "description": "Severity"
+     },
+     "tags": {
+      "type": "string",
+      "description": "Tags"
+     },
+     "template": {
+      "type": "string",
+      "description": "Template"
+     },
+     "additional_args": {
+      "type": "string",
+      "description": "Additional Args"
+     }
+    },
+    "required": [
+     "target"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "sqlmap_scan",
+   "description": "HexStrike Execute SQLMap for SQL injection testing with enhanced logging. Args: url: The target URL data: POST data for testing additional_args: Additional SQLMap arguments Returns: SQL injection test results",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "url": {
+      "type": "string",
+      "description": "Url"
+     },
+     "data": {
+      "type": "string",
+      "description": "Data"
+     },
+     "additional_args": {
+      "type": "string",
+      "description": "Additional Args"
+     }
+    },
+    "required": [
+     "url"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "subfinder_scan",
+   "description": "HexStrike Execute Subfinder for passive subdomain enumeration with enhanced logging. Args: domain: The target domain silent: Run in silent mode all_sources: Use all sources additional_args: Additional Subfinder arguments Returns: ",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "domain": {
+      "type": "string",
+      "description": "Domain"
+     },
+     "silent": {
+      "type": "boolean",
+      "description": "Silent"
+     },
+     "all_sources": {
+      "type": "boolean",
+      "description": "All Sources"
+     },
+     "additional_args": {
+      "type": "string",
+      "description": "Additional Args"
+     }
+    },
+    "required": [
+     "domain"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "httpx_probe",
+   "description": "HexStrike Execute httpx for fast HTTP probing and technology detection. Args: target: Target file or single URL probe: Enable probing tech_detect: Enable technology detection status_code: Show status codes content_length: Show con",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "string",
+      "description": "Target"
+     },
+     "probe": {
+      "type": "boolean",
+      "description": "Probe"
+     },
+     "tech_detect": {
+      "type": "boolean",
+      "description": "Tech Detect"
+     },
+     "status_code": {
+      "type": "boolean",
+      "description": "Status Code"
+     },
+     "content_length": {
+      "type": "boolean",
+      "description": "Content Length"
+     },
+     "title": {
+      "type": "boolean",
+      "description": "Title"
+     },
+     "web_server": {
+      "type": "boolean",
+      "description": "Web Server"
+     },
+     "threads": {
+      "type": "integer",
+      "description": "Threads"
+     },
+     "additional_args": {
+      "type": "string",
+      "description": "Additional Args"
+     }
+    },
+    "required": [
+     "target"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "wafw00f_scan",
+   "description": "HexStrike Execute wafw00f to identify and fingerprint WAF products with enhanced logging. Args: target: Target URL or IP additional_args: Additional wafw00f arguments Returns: WAF detection results",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "string",
+      "description": "Target"
+     },
+     "additional_args": {
+      "type": "string",
+      "description": "Additional Args"
+     }
+    },
+    "required": [
+     "target"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "hydra_attack",
+   "description": "HexStrike Execute Hydra for password brute forcing with enhanced logging. Args: target: The target IP or hostname service: The service to attack (ssh, ftp, http, etc.) username: Single username to test username_file: File containi",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "string",
+      "description": "Target"
+     },
+     "service": {
+      "type": "string",
+      "description": "Service"
+     },
+     "username": {
+      "type": "string",
+      "description": "Username"
+     },
+     "username_file": {
+      "type": "string",
+      "description": "Username File"
+     },
+     "password": {
+      "type": "string",
+      "description": "Password"
+     },
+     "password_file": {
+      "type": "string",
+      "description": "Password File"
+     },
+     "additional_args": {
+      "type": "string",
+      "description": "Additional Args"
+     }
+    },
+    "required": [
+     "target",
+     "service"
+    ]
+   }
+  }
+ }
+]

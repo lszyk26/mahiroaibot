@@ -1,0 +1,148 @@
+{
+  "bot_token": "<USER_BOT_TOKEN>",
+  "bot_username": "your_bot",
+  "api_base": "https://api.example.com/v1",
+  "api_key": "<API_KEY>",
+  "owner_ids": [
+    123456789
+  ],
+  "admin_bot": {
+    "token": "<ADMIN_BOT_TOKEN>",
+    "owner_ids": [
+      123456789
+    ],
+    "bridged_into_main": false
+  },
+  "admin_web": {
+    "url": "https://admin.example.com/"
+  },
+  "default_model": "gpt-4o-mini",
+  "model_whitelist": [
+    "gpt-4o-mini"
+  ],
+  "fallback_models": [],
+  "channels": {
+    "wb": {
+      "name": "默认渠道",
+      "short": "默认",
+      "api_base": "https://api.example.com/v1",
+      "api_key": "<API_KEY>",
+      "billing": "rule",
+      "models": [
+        "gpt-4o-mini"
+      ],
+      "desc": "OpenAI 兼容接口"
+    }
+  },
+  "default_channel": "wb",
+  "max_tokens": 4096,
+  "temperature": 0.7,
+  "max_context_msgs": 20,
+  "free_daily": 20,
+  "cost_per_msg": 1,
+  "cooldown_sec": 2,
+  "edit_interval": 1.5,
+  "db": "/opt/wbbot2/data/bot.db",
+  "log": "/opt/wbbot2/data/bot.log",
+  "tools": false,
+  "tool_max_rounds": 4,
+  "search_mcp": "",
+  "search_token": "",
+  "shell_users": [],
+  "http": {
+    "host": "127.0.0.1",
+    "port": 8199
+  },
+  "reload_token": "<RANDOM_RELOAD_TOKEN>",
+  "tg_api_base": "https://api.telegram.org",
+  "api_public": "",
+  "api_tools": false,
+  "api_effort": "none",
+  "credits": {
+    "signup": 10,
+    "chat": 1,
+    "tool": 2,
+    "long": 2,
+    "long_min": 4,
+    "long_max": 10,
+    "long_ctx_tokens": 6000,
+    "ai_pricing": false,
+    "price_per_credit": 0.1
+  },
+  "checkin": {
+    "reward": 15,
+    "bonus": 15,
+    "cycle": 7
+  },
+  "invite": {
+    "enabled": false
+  },
+  "channel_gate": {
+    "enabled": false,
+    "username": "",
+    "chat_id": "",
+    "url": "",
+    "title": "",
+    "bonus": 0,
+    "required": false,
+    "unknown_pass": true,
+    "exempt_uids": []
+  },
+  "upstream_timeout": 120,
+  "max_parallel": 8,
+  "retry_on_timeout": 1,
+  "reply_deadline": 150,
+  "attempt_timeout": 60,
+  "max_retries": 3,
+  "epay": {
+    "pid": "",
+    "key": "",
+    "api": "https://pay.example.com",
+    "default_type": "alipay",
+    "types": [
+      "alipay",
+      "wxpay"
+    ],
+    "type_labels": {
+      "alipay": "支付宝",
+      "wxpay": "微信支付"
+    },
+    "product_name": "积分充值",
+    "notify_url": "https://<你的域名>/wbbot2pay/notify",
+    "return_url": "https://<你的域名>/wbbot2pay/ret",
+    "sitename": "真寻 AI",
+    "poll_interval": 5,
+    "poll_timeout": 240
+  },
+  "okpay": {
+    "enabled": false,
+    "shop_id": "",
+    "token": "",
+    "api": "https://api.okaypay.me/shop/",
+    "coin": "USDT",
+    "cny_per_usdt": 7.3,
+    "min_usdt": 2,
+    "max_usdt": 500,
+    "name": "真寻 AI 积分充值",
+    "callback_url": "https://<你的域名>/wbbot2pay/oknotify",
+    "return_url": "https://<你的域名>/wbbot2pay/ret",
+    "withdraw_callback_url": "https://<你的域名>/wbbot2pay/oknotify",
+    "poll_interval": 8,
+    "poll_timeout": 900,
+    "verify_tls": true
+  },
+  "cert_check_domains": [],
+  "channel_pricing": {
+    "peak_weekdays": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "peak_ranges": [
+      "09:00-12:00",
+      "14:00-18:00"
+    ]
+  }
+}

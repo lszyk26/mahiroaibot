@@ -1,0 +1,71 @@
+真寻 AI（mahiroaibot）反倒卖开源许可证 1.0
+Anti-Resale Source License (ARSL) 1.0
+============================================================
+
+版权所有 (c) 2026 lszyk26
+官方仓库：https://github.com/lszyk26/mahiroaibot
+
+【中文条款】
+
+一、你可以免费做的事（无需申请授权、无需付费）
+  1. 个人使用、学习、研究、复制、修改本软件；
+  2. 将本软件部署为线上服务，包括商业运营：向你的机器人用户收取会员费、
+     积分充值费、API 额度费或服务费；
+  3. 复制、分发本软件的原版或修改版（含 fork），但必须同时满足：
+     (a) 随附本许可证全文与原始版权声明；
+     (b) 保留源码文件头部、NOTICE 文件与 branding.py 中的来源声明；
+     (c) 修改版继续使用本许可证（不得更换为允许倒卖源码的许可证）。
+
+二、禁止做的事（禁止倒卖源码）
+  1. 出售、转售、出租、拍卖、置换本软件源码或其任何实质性部分
+     （包括原版、修改版、汉化版、换皮版、精简版）；
+  2. 以「源码包、付费下载、付费网盘、付费社群、付费教程、付费模板、
+     付费部署服务（含源码交付）」等任何形式向他人收取费用以获取本软件源码；
+  3. 将本软件源码整体或实质性部分打包进任何付费商品、付费课程、
+     付费资料进行分发；
+  4. 删除、隐藏、篡改源码中的版权声明、作者署名、官方仓库地址、
+     本许可证、NOTICE、branding.py 及零宽水印；
+  5. 声称你本人是本软件的原始作者，或冒用官方名义进行售卖。
+
+三、商业运营说明
+  你可以用本软件运营收费的 Telegram 机器人服务（例如出售积分、会员、
+  API 额度）——你收费的对象是你提供的服务，而不是源码本身。
+  只要不违反第二条，你无需向原作者付费或另行取得授权。
+
+四、违约与免责
+  1. 违反本许可证的任何授权自动终止；你必须在 7 天内停止使用并删除
+     所有副本及衍生作品。
+  2. 本软件按「原样」提供，不附带任何明示或暗示的担保；使用本软件产生的
+     任何直接或间接损失由使用者自行承担。
+  3. 若本许可证条款被有管辖权的法院认定为部分无效，其余条款仍然有效。
+
+------------------------------------------------------------
+
+【English Terms (for reference; the Chinese text prevails)】
+
+You are free to:
+  1. Use, study, copy and modify this software for personal or internal use;
+  2. Deploy it as a service, including commercially (charging end users for
+     membership, credits or API quota);
+  3. Redistribute the original or modified source, provided you keep this
+     license, the copyright notice, the source headers, NOTICE and the
+     attribution in branding.py, and license derivative works under this
+     same license.
+
+You may NOT:
+  1. Sell, resell, rent, lease or otherwise charge money for the source code
+     itself, in whole or in substantial part, modified or not;
+  2. Charge for access to the source code (paid downloads, paid groups,
+     paid "templates", paid deployment that includes the source, etc.);
+  3. Bundle the source code into paid products or paid courses;
+  4. Remove or obscure the copyright notices, attribution, repository URL,
+     this license, NOTICE or the watermark in branding.py;
+  5. Claim original authorship or sell under the official name.
+
+Commercial use of the running service is allowed. Commercial resale of the
+source code itself is prohibited. Any violation terminates your license
+automatically. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
+
+============================================================
+如果这份源码是你花钱买到的，你被倒卖了：请立刻申请退款并向平台举报卖家。
+正版永久免费：https://github.com/lszyk26/mahiroaibot
