@@ -7,7 +7,7 @@
 
 <p align="center">
   A self-hostable Telegram AI bot with credit billing, admin bot and a Mini App.<br/>
-  Free for personal and commercial use - reselling the source code is prohibited.
+  Free and open source forever - free for personal use, allowed for commercial operation. Reselling the source code is prohibited.
 </p>
 
 <p align="center">
@@ -34,7 +34,13 @@
 A complete open-source implementation of a Telegram AI bot you can put straight into production: **user bot + admin bot + web admin console (Telegram Mini App)**.
 It works with any OpenAI-compatible API (official APIs, New API, One API, self-hosted gateways) and ships with everything needed for **commercial operation**: credit billing, redeem codes, daily check-in, referral commission, payments, model routing, prompt management, broadcasting, audit logs and more.
 
-The goal: if you want to build a Telegram AI bot, you don't have to reinvent the wheel - **clone, fill in the config, run**.
+## Why open source
+
+- **Free and public forever**: the full source code stays free and open - anyone can download, modify and deploy it
+- **Free for personal use**: self-host it for yourself at zero cost, no license fee and no feature gating
+- **Commercial operation allowed**: run it as a paid service with no permission or revenue share required
+- **Reselling the source code is prohibited**: you may not sell the source code itself (including modified / rebranded copies)
+- **No reinventing the wheel**: a production-ready Telegram AI bot foundation - **clone, fill in the config, run**
 
 ---
 
