@@ -17,8 +17,7 @@
 
 1. **源码文件头**：每个 `.py` / 沙箱脚本顶部都有项目名、官方仓库与「禁止倒卖」声明。
 2. **`branding.py`**：集中存放 `PROJECT_NAME`、`REPO_URL`、`ANTI_RESALE_NOTICE`、`FINGERPRINT`。
-3. **用户可见声明**：用户端 `/start`、`/help`，管理端 `/help` 消息末尾都会附带
-   「本机器人基于开源项目「真寻 AI」· 官方仓库 · 源码免费开源，禁止倒卖」。
+3. **用户消息不显示任何可见声明**：`/start`、`/help` 末尾只附加不可见的零宽水印（见下一条）。
 4. **零宽隐形水印**：`branding.WATERMARK_ZW` 用 U+200B / U+2060 编码了
    `lszyk26/mahiroaibot|MAHIROAIBOT-ZX-20261219`，会附在 `/start`、`/help` 消息末尾，
    肉眼不可见，但可复制文本后用程序验证来源。

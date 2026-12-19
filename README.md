@@ -230,7 +230,7 @@ journalctl -u wbbot2 -f             # 看日志（或 tail -f /opt/wbbot2/data/b
 
 1. 每个源码文件头部的项目名 / 官方仓库 / 禁止倒卖声明；
 2. `branding.py` 中的 `PROJECT_NAME`、`REPO_URL`、`FINGERPRINT`、`ANTI_RESALE_NOTICE`；
-3. 用户端 `/start`、`/help` 与管理端 `/help` 消息末尾的署名声明；
+3. 用户消息中**不显示**任何可见署名；仅在 `/start`、`/help` 末尾附加不可见的零宽水印；
 4. `branding.WATERMARK_ZW`：零宽隐形水印（U+200B / U+2060 编码来源信息）；
 5. 启动日志中的 `project: ... | Anti-Resale Source License 1.0` 横幅。
 

@@ -10,7 +10,7 @@
 本模块集中放置项目署名与隐形水印：
 - REPO_URL        官方仓库地址
 - ANTI_RESALE_NOTICE 反倒卖声明文本
-- footer_html()   附在 /start、/help 等消息末尾的声明（含零宽隐形水印）
+- footer_html()   附在 /start、/help 等消息末尾的零宽隐形水印（不显示任何可见文字）
 - startup_banner() 启动日志横幅
 """
 PROJECT_NAME = "真寻 AI"
@@ -34,9 +34,8 @@ WATERMARK_ZW = _zw_encode("lszyk26/mahiroaibot|" + FINGERPRINT)
 
 
 def footer_html() -> str:
-    """附加在用户可见消息末尾的开源声明（含隐形水印）。"""
-    return ("\n\n<i>本机器人基于开源项目「%s」 · %s\n"
-            "源码免费开源，禁止倒卖</i>%s" % (PROJECT_NAME, REPO_URL, WATERMARK_ZW))
+    """附在消息末尾的隐形水印：不显示任何可见文字（用户端不需要可见声明）。"""
+    return WATERMARK_ZW
 
 
 def startup_banner() -> str:
