@@ -1,5 +1,5 @@
 <h1 align="center">
-  <img src="assets/avatar.png?v=3" width="140" alt="真寻 AI logo" /><br/>
+  <img src="assets/avatar-blue.png" width="140" alt="真寻 AI logo" /><br/>
   真寻 AI
 </h1>
 
