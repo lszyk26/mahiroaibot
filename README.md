@@ -1,6 +1,22 @@
-# Zhenxun AI - Telegram AI Bot (mahiroaibot)
+<h1 align="center">
+  <img src="assets/logo.png" width="140" alt="Zhenxun AI logo" /><br/>
+  Zhenxun AI
+</h1>
 
-**English** | [简体中文](README.zh-CN.md)
+<hr/>
+
+<p align="center">
+  A self-hostable Telegram AI bot with credit billing, admin bot and a Mini App.<br/>
+  Free for personal and commercial use - reselling the source code is prohibited.
+</p>
+
+<p align="center">
+  Click to get started 👉 <a href="DEPLOY.md">Deployment Guide</a>
+</p>
+
+<p align="center">
+  <a href="README.zh-CN.md">简体中文</a> | English
+</p>
 
 > **WARNING: Anti-resale notice**
 > This project's source code is **permanently free and public**. **Reselling the source code in any form is prohibited** (including modified / rebranded versions, or packaging it into paid tutorials or templates).

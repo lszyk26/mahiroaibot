@@ -1,6 +1,22 @@
-# 真寻 AI · Telegram AI 机器人（mahiroaibot）
+<h1 align="center">
+  <img src="assets/logo.png" width="140" alt="真寻 AI logo" /><br/>
+  真寻 AI
+</h1>
 
-[English](README.md) | **简体中文**
+<hr/>
+
+<p align="center">
+  可自部署、可商业运营的 Telegram AI 机器人<br/>
+  用户端 Bot + 管理端 Bot + Web 管理台（Mini App）
+</p>
+
+<p align="center">
+  点这里开始部署 👉 <a href="DEPLOY.zh-CN.md">部署文档</a>
+</p>
+
+<p align="center">
+  简体中文 | <a href="README.md">English</a>
+</p>
 
 > ⚠️ **反贩卖声明**
 > 本项目源码**永久免费公开**，**禁止任何形式的源码倒卖**（包括改版 / 换皮 / 打包成付费教程或模板）。
