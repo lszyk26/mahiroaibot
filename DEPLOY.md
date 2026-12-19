@@ -1,34 +1,36 @@
-# 部署说明（DEPLOY）
+# Deployment Guide (DEPLOY)
 
-## 环境要求
+**English** | [简体中文](DEPLOY.zh-CN.md)
 
-- Linux（推荐 Ubuntu 22.04+ / Debian 12+），root 权限
-- Python 3.10 及以上（3.11+ 更好）
-- 可在服务器上访问 `api.telegram.org` 与你的 OpenAI 兼容 API
-- 两个 Telegram Bot Token（用户端 / 管理端，可只用用户端）
-- 一个 OpenAI 兼容接口（`api_base` + `api_key`）
+## Requirements
 
-## 一、最短路径
+- Linux (Ubuntu 22.04+ / Debian 12+ recommended), root access
+- Python 3.10+ (3.11+ preferred)
+- The server must be able to reach `api.telegram.org` and your OpenAI-compatible API
+- Two Telegram bot tokens (user bot / admin bot; the admin bot is optional)
+- An OpenAI-compatible API (`api_base` + `api_key`)
+
+## 1. Quick path
 
 ```bash
 sudo git clone https://github.com/lszyk26/mahiroaibot.git /opt/wbbot2
 cd /opt/wbbot2
 sudo ./deploy.sh install
-sudo nano /opt/wbbot2/config.json     # 填 bot_token / api_key / owner_ids / admin_bot.token
+sudo nano /opt/wbbot2/config.json     # fill in bot_token / api_key / owner_ids / admin_bot.token
 sudo systemctl enable --now wbbot2 wbbot2admin
 sudo ./deploy.sh check
 ```
 
-`deploy.sh install` 会：
+`deploy.sh install` will:
 
-1. 安装系统依赖（python3 / python3-venv / python3-pip / sqlite3 / git / curl）
-2. clone 或更新代码到 `APP_DIR`（默认 `/opt/wbbot2`）
-3. 创建 venv 并安装 `requirements.txt`
-4. 复制 `config.example.json` → `config.json`（已存在则不覆盖，权限 600）
-5. 写入 `/etc/systemd/system/wbbot2.service` 与 `wbbot2admin.service`
-6. 如果 `config.json` 已经填好真实值，则自动启动并自检
+1. Install system dependencies (python3 / python3-venv / python3-pip / sqlite3 / git / curl)
+2. Clone or update the code into `APP_DIR` (default `/opt/wbbot2`)
+3. Create a venv and install `requirements.txt`
+4. Copy `config.example.json` → `config.json` (existing file is kept; mode 600)
+5. Write `/etc/systemd/system/wbbot2.service` and `wbbot2admin.service`
+6. Start the services and run a self-check if `config.json` already contains real values
 
-## 二、手动安装（不用 deploy.sh）
+## 2. Manual install (without deploy.sh)
 
 ```bash
 sudo git clone https://github.com/lszyk26/mahiroaibot.git /opt/wbbot2
@@ -38,36 +40,36 @@ python3 -m venv venv
 cp config.example.json config.json && chmod 600 config.json
 sudo nano config.json
 
-# 直接用 screen / tmux 启动也可以：
-./venv/bin/python app.py            # 用户端
-./venv/bin/python admin.py          # 管理端（会同时起管理台 Web）
+# You can also run it directly in screen / tmux:
+./venv/bin/python app.py            # user bot
+./venv/bin/python admin.py          # admin bot (also starts the web console)
 ```
 
-### systemd（手动）
+### systemd (manual)
 
-复制 `deploy/wbbot2.service`、`deploy/wbbot2admin.service` 到 `/etc/systemd/system/`，
-按实际路径改 `WorkingDirectory` 与 `ExecStart`，然后：
+Copy `deploy/wbbot2.service` and `deploy/wbbot2admin.service` to `/etc/systemd/system/`,
+adjust `WorkingDirectory` and `ExecStart`, then:
 
 ```bash
 sudo systemctl daemon-reload
 sudo systemctl enable --now wbbot2 wbbot2admin
 ```
 
-## 三、配置要点
+## 3. Key configuration
 
-- `bot_token`：用户端 Bot Token（@BotFather 创建）
-- `bot_username`：用户端 Bot 用户名（不带 @）
-- `api_base` + `api_key` + `channels.wb`：OpenAI 兼容上游（两者都填成你的地址 / Key）
-- `owner_ids`：你的 Telegram 数字 ID 列表
-- `admin_bot.token` + `admin_bot.owner_ids`：管理端 Bot
-- `db` / `log`：建议用绝对路径 `/opt/wbbot2/data/...`（目录会自动创建）
-- `http.host` / `http.port`：支付回调 + 管理台 Web 的监听地址（默认 `127.0.0.1:8199`）
-- `model_whitelist` / `default_model`：模型白名单与默认模型（要和上游实际模型名一致）
-- `reload_token`：热重载接口令牌，请改成随机字符串
+- `bot_token`: user bot token (created with @BotFather)
+- `bot_username`: user bot username (without @)
+- `api_base` + `api_key` + `channels.wb`: your OpenAI-compatible upstream (fill both with your URL / key)
+- `owner_ids`: list of your Telegram numeric IDs
+- `admin_bot.token` + `admin_bot.owner_ids`: admin bot
+- `db` / `log`: use absolute paths under `/opt/wbbot2/data/...` (directory is created automatically)
+- `http.host` / `http.port`: bind address for payment callbacks + web console (default `127.0.0.1:8199`)
+- `model_whitelist` / `default_model`: model whitelist and default model (must match real upstream model names)
+- `reload_token`: token for the hot-reload endpoint; change it to a random string
 
-### 管理台 Web 反向代理
+### Web console reverse proxy
 
-Telegram Mini App 要求 HTTPS。nginx 示例见 `deploy/nginx-adminweb.conf.example`：
+Telegram Mini Apps require HTTPS. See `deploy/nginx-adminweb.conf.example`:
 
 ```nginx
 server {
@@ -85,12 +87,12 @@ server {
 }
 ```
 
-并在 `config.json` 设置 `"admin_web": {"url": "https://admin.example.com/"}`。
+And set `"admin_web": {"url": "https://admin.example.com/"}` in `config.json`.
 
-### 支付回调（可选）
+### Payment callbacks (optional)
 
-`epay.notify_url` / `okpay.callback_url` 指向的公网域名需要反代到 `http.port`（默认 8199）的
-`/wbbot2pay/` 路径，例如 nginx：
+The public domain used by `epay.notify_url` / `okpay.callback_url` must reverse-proxy
+the `/wbbot2pay/` path to `http.port` (default 8199), e.g.:
 
 ```nginx
 location ^~ /wbbot2pay/ {
@@ -101,42 +103,42 @@ location ^~ /wbbot2pay/ {
 }
 ```
 
-## 四、升级
+## 4. Upgrading
 
 ```bash
 cd /opt/wbbot2
 sudo ./deploy.sh update
 ```
 
-脚本会 `git pull`（重置为 origin/main）、补装依赖并重启服务。
-升级前建议备份 `config.json` 与 `data/bot.db`。
+The script runs `git pull` (hard reset to origin/main), installs missing dependencies and restarts services.
+Back up `config.json` and `data/bot.db` before upgrading.
 
-## 五、迁移 / 备份
+## 5. Migration / backup
 
-需要备份的文件只有两个（组）：
+Only two things need backing up:
 
-- `/opt/wbbot2/config.json`（含全部密钥）
-- `/opt/wbbot2/data/`（`bot.db` 数据库、日志、上传缓存等）
+- `/opt/wbbot2/config.json` (contains all secrets)
+- `/opt/wbbot2/data/` (`bot.db` database, logs, upload cache, etc.)
 
 ```bash
-# 停服务 → 一致性快照 → 打包
+# stop services → consistent snapshot → archive
 sudo systemctl stop wbbot2 wbbot2admin
 sqlite3 /opt/wbbot2/data/bot.db ".backup '/tmp/bot.db.bak'"
 sudo tar -czf wbbot2-backup.tgz -C /opt config.json wbbot2/data
 ```
 
-迁移到新机：装好环境 → 解压备份到 `APP_DIR` → `./deploy.sh install`。
+To migrate: prepare the new machine → extract the backup into `APP_DIR` → run `./deploy.sh install`.
 
-## 六、排查
+## 6. Troubleshooting
 
-| 现象 | 排查 |
+| Symptom | What to check |
 |---|---|
-| 服务起不来 | `journalctl -u wbbot2 -n 200 --no-pager`；`data/bot.log` |
-| 发消息没反应 | 看日志有没有 `upd id=` / `poll`；检查到 `api.telegram.org` 网络，必要时配 `tg_api_base` |
-| 一直「正在处理…」 | `api_base` 上游超时 / 额度用完（402/503）；`curl` 直测上游 |
-| 管理端不回 | 检查 `admin_bot.token`、`owner_ids`；`journalctl -u wbbot2admin` |
-| 管理台白屏 | 必须 HTTPS 打开；nginx 是否反代 8199；`admin_web.url` 是否填对 |
-| 支付不到账 | `notify_url` 公网 HTTPS；平台白名单；看 `orders` 表和 `journalctl` |
-| 数据库锁 / 重复运行 | 两个进程都用 flock 锁了；确保同一 `bot.db` 只有一个用户端、一个管理端实例 |
+| Service won't start | `journalctl -u wbbot2 -n 200 --no-pager`; `data/bot.log` |
+| Bot doesn't react | Look for `upd id=` / `poll` in logs; check network to `api.telegram.org`, set `tg_api_base` if needed |
+| Stuck on "processing…" | Upstream timeout or quota exhausted (402/503); test upstream with `curl` |
+| Admin bot silent | Check `admin_bot.token`, `owner_ids`; `journalctl -u wbbot2admin` |
+| Web console blank | Must be opened over HTTPS; nginx proxying 8199; `admin_web.url` correct |
+| Payment not credited | `notify_url` public HTTPS; provider whitelist; check `orders` table and logs |
+| DB locked / duplicate instances | Both processes use flock; keep exactly one user-bot and one admin-bot instance per `bot.db` |
 
-更多见 [README.md](README.md)。
+See [README.md](README.md) for more.

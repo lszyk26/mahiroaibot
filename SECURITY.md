@@ -1,21 +1,23 @@
 # Security Policy
 
-## 不要提交敏感信息
+**English** | [简体中文](SECURITY.zh-CN.md)
 
-- `config.json` 里有 Bot Token、API Key、支付密钥等敏感信息，**已被 `.gitignore` 忽略**，请勿提交。
-- `data/` 目录（`bot.db`、日志、`adminweb.secret` 等）同样不进入仓库。
-- 请只提交 `config.example.json`（全部为占位符）。
+## Never commit sensitive data
 
-## 报告漏洞
+- `config.json` contains bot tokens, API keys and payment secrets — it is **ignored by `.gitignore`**, do not commit it.
+- The `data/` directory (`bot.db`, logs, `adminweb.secret`, etc.) is not part of the repository either.
+- Only commit `config.example.json` (all placeholders).
 
-如果你发现安全问题（例如未授权访问、注入、密钥泄露等），请不要直接公开 issue，
-可通过 GitHub 的 Security Advisory（私有报告）联系维护者，或在仓库 issue 里只描述影响、
-不贴敏感细节。
+## Reporting a vulnerability
 
-## 部署方自查清单
+If you find a security issue (unauthorized access, injection, key leak, etc.), please do not open a public issue.
+Use GitHub Security Advisories (private report) to contact the maintainer, or open an issue describing only
+the impact without sensitive details.
 
-1. `config.json` 权限设为 `600`，不要暴露到公网；
-2. 管理台（`adminweb.py`）只监听 `127.0.0.1`，由 nginx 走 HTTPS 反代，并开启 HTTPS；
-3. 只把 `owner_ids` / `admin_bot.owner_ids` 填成你自己的 Telegram 数字 ID；
-4. 定期轮换 `bot_token`、`reload_token`、`api_key`；
-5. 不要把 `data/bot.db` 或 `config.json` 提交到任何公开仓库。
+## Deployment checklist
+
+1. Set `config.json` permissions to `600`; never expose it publicly;
+2. Keep the web console (`adminweb.py`) bound to `127.0.0.1`, reverse-proxy it over HTTPS via nginx;
+3. Put only your own Telegram numeric IDs into `owner_ids` / `admin_bot.owner_ids`;
+4. Rotate `bot_token`, `reload_token` and `api_key` regularly;
+5. Never commit `data/bot.db` or `config.json` to any public repository.

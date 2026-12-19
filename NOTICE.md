@@ -1,27 +1,29 @@
-# 反倒卖声明 / NOTICE
+# Anti-Resale Notice (NOTICE)
 
-**本项目（真寻 AI · mahiroaibot）源码永久免费公开，禁止任何形式的源码倒卖。**
+**English** | [简体中文](NOTICE.zh-CN.md)
 
-- 官方仓库：<https://github.com/lszyk26/mahiroaibot>
-- 许可证：Anti-Resale Source License 1.0（见 [LICENSE](LICENSE)）
-- 你可以：免费使用、修改、部署，**也可以商业运营机器人服务**（收会员费 / 卖积分 / 卖 API 额度等）。
-- 你不可以：**出售、转卖、付费分发源码本身**（包括改版 / 换皮 / 打包成付费教程或模板）。
+**This project (Zhenxun AI · mahiroaibot) is permanently free and public. Reselling the source code in any form is prohibited.**
 
-## 如果这份源码是你花钱买到的
+- Official repository: <https://github.com/lszyk26/mahiroaibot>
+- License: Anti-Resale Source License 1.0 (see [LICENSE](LICENSE))
+- You MAY: use, modify and deploy it for free, **and run a commercial bot service** (membership fees, credit sales, API quota sales, etc.).
+- You MAY NOT: **sell, resell or distribute the source code itself for money** (including modified / rebranded versions, paid tutorials or templates).
 
-说明你被倒卖了：请立刻申请退款、向卖家所在平台举报，并且只从官方仓库获取源码。
+## If you paid money for this source code
 
-## 本项目内置的来源水印（请勿删除）
+You were scammed: request a refund immediately, report the seller to their platform, and get the source only from the official repository.
 
-为防止源码被倒卖、换皮后冒充原创，本项目内置了多处来源标记：
+## Built-in origin watermarks (do not remove)
 
-1. **源码文件头**：每个 `.py` / 沙箱脚本顶部都有项目名、官方仓库与「禁止倒卖」声明。
-2. **`branding.py`**：集中存放 `PROJECT_NAME`、`REPO_URL`、`ANTI_RESALE_NOTICE`、`FINGERPRINT`。
-3. **用户消息不显示任何可见声明**：`/start`、`/help` 末尾只附加不可见的零宽水印（见下一条）。
-4. **零宽隐形水印**：`branding.WATERMARK_ZW` 用 U+200B / U+2060 编码了
-   `lszyk26/mahiroaibot|MAHIROAIBOT-ZX-20261219`，会附在 `/start`、`/help` 消息末尾，
-   肉眼不可见，但可复制文本后用程序验证来源。
-5. **启动日志**：进程启动时会打印
-   `project: 真寻 AI | MAHIROAIBOT-ZX-20261219 | https://github.com/lszyk26/mahiroaibot | Anti-Resale Source License 1.0`。
+To prevent rebranded resale, the project carries several origin markers:
 
-如果你看到的售卖版本删除了以上任意一处水印，基本可以断定是倒卖 / 盗版，欢迎在官方仓库提 issue 举报。
+1. **Source file headers**: every `.py` file / sandbox script starts with the project name, official repo and "resale prohibited" notice.
+2. **`branding.py`**: holds `PROJECT_NAME`, `REPO_URL`, `ANTI_RESALE_NOTICE`, `FINGERPRINT`.
+3. **No visible declaration in user messages**: `/start` and `/help` only carry an invisible zero-width watermark (next item).
+4. **Zero-width watermark**: `branding.WATERMARK_ZW` encodes
+   `lszyk26/mahiroaibot|MAHIROAIBOT-ZX-20261219` with U+200B / U+2060. It is appended to `/start` and `/help`
+   messages — invisible to the eye, but verifiable programmatically after copying the text.
+5. **Startup log**: the process prints
+   `project: 真寻 AI | MAHIROAIBOT-ZX-20261219 | https://github.com/lszyk26/mahiroaibot | Anti-Resale Source License 1.0`.
+
+If a sold copy has removed any of the above, it is almost certainly pirated — feel free to report it via an issue on the official repository.

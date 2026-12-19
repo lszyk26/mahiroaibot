@@ -1,83 +1,85 @@
-# 真寻 AI · Telegram AI 机器人（mahiroaibot）
+# Zhenxun AI · Telegram AI Bot (mahiroaibot)
 
-> ⚠️ **反贩卖声明**
-> 本项目源码**永久免费公开**，**禁止任何形式的源码倒卖**（包括改版 / 换皮 / 打包成付费教程或模板）。
-> **官方仓库：<https://github.com/lszyk26/mahiroaibot>**
-> 如果你**花钱**买到了这份源码，你被倒卖了：请立刻申请退款、向平台举报卖家，并只从官方仓库获取。
-> 许可证：[Anti-Resale Source License 1.0](LICENSE)（可免费商用部署，禁止倒卖源码本身）。
+**English** | [简体中文](README.zh-CN.md)
 
-一套可以直接上线运营的 Telegram AI 机器人的完整开源实现：**用户端 Bot + 管理端 Bot + Web 管理台（Telegram Mini App）**。
-对接任意 OpenAI 兼容接口（官方 API、New API、One API、自建网关均可），自带积分计费、兑换码、签到、邀请返佣、订单支付、模型路由、提示词管理、群发、审计等一整套「可直接商业运营」的底座。
+> ⚠️ **Anti-resale notice**
+> This project's source code is **permanently free and public**. **Reselling the source code in any form is prohibited** (including modified / rebranded versions, or packaging it into paid tutorials or templates).
+> **Official repository: <https://github.com/lszyk26/mahiroaibot>**
+> If you **paid money** for this source code, you have been scammed: request a refund, report the seller, and get the code only from the official repository.
+> License: [Anti-Resale Source License 1.0](LICENSE) (free for commercial deployment; reselling the source code itself is prohibited).
 
-目标是让想做 TG AI 机器人的人不用重复造轮子：**clone、填配置、跑起来**。
+A complete open-source implementation of a Telegram AI bot you can put straight into production: **user bot + admin bot + web admin console (Telegram Mini App)**.
+It works with any OpenAI-compatible API (official APIs, New API, One API, self-hosted gateways) and ships with everything needed for **commercial operation**: credit billing, redeem codes, daily check-in, referral commission, payments, model routing, prompt management, broadcasting, audit logs and more.
 
----
-
-## 功能特性
-
-**用户端（`app.py`）**
-
-- 私聊 / 群聊对话，支持文字、图片、文件、长文本，SSE 流式输出、自动续写
-- `/start` 全按钮面板：切换模型、调整思考深度、查看积分、充值、邀请、清空上下文、帮助
-- 多模型路由（`channels` + `model_catalog`），按模型倍率 / token 用量 / 规则计费
-- 积分体系：注册送分、每日签到、连续签到奖励、邀请返佣、兑换码、充值订单
-- 工具调用：搜索 MCP、沙箱命令、逆向工具等（可在配置里开关）
-- 频道门槛（可选）、群发、公告总结、对外 OpenAI 兼容 API Key（`apikey.py`）
-- 上下文管理、会话模式（系统提示词预设）、思考深度控制
-
-**管理端（`admin.py` + `adminweb.py`）**
-
-- 独立管理 Bot，全按钮操作：用户管理、加扣积分、封禁、订单审核、兑换码、群发、服务监控
-- 模型目录 / 渠道维护、价格同步、提示词在线编辑（热加载）
-- Web 管理台（`webadmin/`）：Telegram WebApp Mini App，Telegram initData HMAC 鉴权，只放行管理员
-- 数据看板、审计日志（`admin_audit`）、工单系统
-
-**商业化底座**
-
-- 支付：易支付 V1（支付宝 / 微信）、OKPay（USDT / TRX），带回调验签 + 主动查单 + 幂等入账
-- 套餐/档位（`tiers.py`）、邀请层级返佣（`invite.py`）、API Key 售卖（`apikey.py`）
-- 全部数据落在本地 SQLite（`bot.db`，WAL 模式，首次启动自动建表），无需额外数据库
+The goal: if you want to build a Telegram AI bot, you don't have to reinvent the wheel — **clone, fill in the config, run**.
 
 ---
 
-## 目录结构
+## Features
 
-| 路径 | 说明 |
+**User bot (`app.py`)**
+
+- Private and group chat, text / images / files / long messages, SSE streaming, auto-continue
+- Full button panel via `/start`: switch models, thinking depth, credits, top-up, invite, clear context, help
+- Multi-model routing (`channels` + `model_catalog`); billing by model multiplier / token usage / per-round rules
+- Credits: signup bonus, daily check-in, streak bonus, referral commission, redeem codes, top-up orders
+- Tool calling: search MCP, sandbox commands, reverse-engineering tools (toggleable in config)
+- Channel gate (optional), broadcasting, announcement summaries, OpenAI-compatible API keys (`apikey.py`)
+- Context management, conversation modes (system prompt presets), thinking depth control
+
+**Admin (`admin.py` + `adminweb.py`)**
+
+- Standalone admin bot with full button UI: user management, credit adjustments, bans, order review, redeem codes, broadcasting, service monitoring
+- Model catalog / channel maintenance, price sync, online prompt editing (hot reload)
+- Web admin console (`webadmin/`): Telegram WebApp Mini App, authenticated by Telegram initData HMAC, owner-only
+- Dashboard, audit log (`admin_audit`), ticket system
+
+**Commercial foundation**
+
+- Payments: EPay V1 (Alipay / WeChat Pay), OKPay (USDT / TRX), with callback signature verification, active polling and idempotent crediting
+- Tiers (`tiers.py`), multi-level referral commission (`invite.py`), API key sales (`apikey.py`)
+- All data in local SQLite (`bot.db`, WAL mode, tables auto-created on first start) — no external database required
+
+---
+
+## Repository layout
+
+| Path | Description |
 |---|---|
-| `app.py` | 用户端机器人主程序（长轮询、对话、计费、面板） |
-| `admin.py` | 管理端机器人主程序（独立进程，共用 `bot.db`） |
-| `adminweb.py` | 管理台 Web 后端（aiohttp，默认 127.0.0.1:8199） |
-| `webadmin/` | 管理台前端（Telegram Mini App 静态页面） |
-| `webapp/` | 上传页静态页面 |
-| `llm.py` | OpenAI 兼容流式客户端（function calling / 拒答识别） |
-| `storage.py` | SQLite 存储层（用户 / 积分 / 历史 / 订单 / 兑换码…） |
-| `tools.py` | 工具调用层（搜索 MCP、沙箱命令、逆向工具） |
-| `channels.py` / `chanpool.py` / `modelcat.py` | 渠道、模型池与计费路由 |
-| `pay.py` / `pay_ok.py` | 易支付 / OKPay 支付 |
-| `invite.py` / `tiers.py` / `tickets.py` / `timebase.py` | 邀请 / 档位 / 工单 / 时间基准 |
-| `prompthub.py` + `prompt_jb.txt` | 提示词管理（热加载）与默认系统提示词 |
-| `apikey.py` | 对外 OpenAI 兼容 API Key |
-| `branding.py` | 项目署名 / 反倒卖水印（**请勿删除**） |
-| `config.example.json` | 配置模板（复制为 `config.json` 后填写） |
-| `requirements.txt` | Python 依赖 |
-| `deploy.sh` | 一键部署脚本（systemd） |
-| `deploy/` | systemd unit 与 nginx 示例 |
-| `sbx/` | 可选沙箱 Dockerfile 与工具脚本 |
+| `app.py` | User bot main program (long polling, chat, billing, panel) |
+| `admin.py` | Admin bot main program (standalone process, shares `bot.db`) |
+| `adminweb.py` | Web admin backend (aiohttp, default 127.0.0.1:8199) |
+| `webadmin/` | Web admin frontend (Telegram Mini App static files) |
+| `webapp/` | Upload page static files |
+| `llm.py` | OpenAI-compatible streaming client (function calling / refusal detection) |
+| `storage.py` | SQLite storage layer (users / credits / history / orders / redeem codes…) |
+| `tools.py` | Tool-calling layer (search MCP, sandbox commands, reverse-engineering tools) |
+| `channels.py` / `chanpool.py` / `modelcat.py` | Channels, model pool and billing routing |
+| `pay.py` / `pay_ok.py` | EPay / OKPay payments |
+| `invite.py` / `tiers.py` / `tickets.py` / `timebase.py` | Referrals / tiers / tickets / time base |
+| `prompthub.py` + `prompt_jb.txt` | Prompt management (hot reload) and default system prompt |
+| `apikey.py` | OpenAI-compatible API keys for external clients |
+| `branding.py` | Project attribution / anti-resale watermark (**do not remove**) |
+| `config.example.json` | Configuration template (copy to `config.json` and edit) |
+| `requirements.txt` | Python dependencies |
+| `deploy.sh` | One-command deployment script (systemd) |
+| `deploy/` | systemd units and nginx example |
+| `sbx/` | Optional sandbox Dockerfile and helper scripts |
 
 ---
 
-## 快速开始
+## Quick start
 
-### 0. 准备
+### 0. Prerequisites
 
-- Linux 服务器（Ubuntu 22.04+ / Debian 12+ 均可），Python 3.10+
-- 两个 Telegram Bot Token（去 `@BotFather` 创建）：
-  - 用户端 Bot：给用户聊天用
-  - 管理端 Bot：给管理员操作用（也可以先不填，只跑用户端）
-- 一个 OpenAI 兼容 API：`api_base`（如 `https://api.example.com/v1`）+ `api_key`
-- 你的 Telegram 数字 ID（给 `owner_ids` 用；可以给 @userinfobot 发消息获取）
+- A Linux server (Ubuntu 22.04+ / Debian 12+ both fine), Python 3.10+
+- Two Telegram bot tokens (create them with `@BotFather`):
+  - User bot: the bot your users chat with
+  - Admin bot: for administrators (optional — you can leave it empty and run the user bot only)
+- An OpenAI-compatible API: `api_base` (e.g. `https://api.example.com/v1`) + `api_key`
+- Your Telegram numeric ID (for `owner_ids`; message @userinfobot to get it)
 
-### 1. 拉代码 & 安装
+### 1. Clone & install
 
 ```bash
 sudo git clone https://github.com/lszyk26/mahiroaibot.git /opt/wbbot2
@@ -85,32 +87,33 @@ cd /opt/wbbot2
 sudo ./deploy.sh install
 ```
 
-`deploy.sh install` 会：装系统依赖（python3 / venv / sqlite3 / nginx 等）→ 建 venv → 装 `requirements.txt` →
-复制 `config.example.json` 为 `config.json` → 写入 systemd 服务（`wbbot2.service`、`wbbot2admin.service`）。
+`deploy.sh install` will: install system dependencies (python3 / venv / sqlite3 / git / curl) → create a venv →
+install `requirements.txt` → copy `config.example.json` to `config.json` → install systemd services
+(`wbbot2.service`, `wbbot2admin.service`).
 
-### 2. 编辑配置
+### 2. Edit the config
 
 ```bash
 sudo nano /opt/wbbot2/config.json
 ```
 
-至少填这几项：
+Fill in at least these:
 
 ```jsonc
 {
-  "bot_token": "123456:你的用户端 Bot Token",
+  "bot_token": "123456:your-user-bot-token",
   "bot_username": "your_bot",
   "api_base": "https://api.example.com/v1",
-  "api_key": "sk-你的上游 API Key",
-  "owner_ids": [你的Telegram数字ID],
+  "api_key": "sk-your-upstream-api-key",
+  "owner_ids": [123456789],
   "admin_bot": {
-    "token": "123456:你的管理端 Bot Token",
-    "owner_ids": [你的Telegram数字ID]
+    "token": "123456:your-admin-bot-token",
+    "owner_ids": [123456789]
   },
   "channels": {
     "wb": {
       "api_base": "https://api.example.com/v1",
-      "api_key": "sk-你的上游 API Key",
+      "api_key": "sk-your-upstream-api-key",
       "models": ["gpt-4o-mini"]
     }
   },
@@ -121,128 +124,133 @@ sudo nano /opt/wbbot2/config.json
 }
 ```
 
-> `channels.wb` 是默认渠道，也要填成你的接口地址和 Key（顶层 `api_base`/`api_key` 主要用于默认模型调用）。
-> 也可以不写 `channels`，程序会退回内置默认渠道（`wb`），但那样需要再配置才可用。
+> `channels.wb` is the default channel and must also point to your API endpoint and key
+> (the top-level `api_base`/`api_key` are mainly used for default model calls).
+> If `channels` is omitted, the program falls back to the built-in default channel (`wb`),
+> but you will still need to configure it before use.
 
-然后启动：
+Then start:
 
 ```bash
 sudo systemctl enable --now wbbot2 wbbot2admin
 sudo systemctl status wbbot2 wbbot2admin
 ```
 
-首次启动会自动建库建表（`/opt/wbbot2/data/bot.db`）。
-给用户端 Bot 发 `/start` 应该能看到面板；管理端 Bot 发 `/start` 能看到管理面板。
+The database and tables are created automatically on first start (`/opt/wbbot2/data/bot.db`).
+Send `/start` to the user bot to see the panel; send `/start` to the admin bot to see the admin panel.
 
-### 3. 管理台 Web（可选）
+### 3. Web admin console (optional)
 
-管理台由 `admin.py` 启动时内嵌启动，默认监听 `127.0.0.1:8199`。
-要在 Telegram 里以 Mini App 打开，需要一个 HTTPS 域名反代，参考 `deploy/nginx-adminweb.conf.example`：
+The console is embedded in `admin.py` and listens on `127.0.0.1:8199` by default.
+To open it as a Telegram Mini App you need an HTTPS reverse proxy; see `deploy/nginx-adminweb.conf.example`:
 
 ```nginx
-# 把 admin.example.com 换成你自己的域名，证书路径按实际改
+# Replace admin.example.com with your domain and fix the certificate paths
 location / { proxy_pass http://127.0.0.1:8199; }
 ```
 
-并在 `config.json` 里设置 `"admin_web": {"url": "https://admin.example.com/"}`。
-然后在 Telegram 里给管理端 Bot 发 `/start`，点「打开管理台」即可。
+Then set `"admin_web": {"url": "https://admin.example.com/"}` in `config.json`.
+Send `/start` to the admin bot in Telegram and tap the "open console" button.
 
 ---
 
-## 配置说明（常用项）
+## Configuration reference (common keys)
 
-| 键 | 说明 |
+| Key | Description |
 |---|---|
-| `bot_token` / `bot_username` | 用户端 Bot Token 与用户名 |
-| `api_base` / `api_key` | OpenAI 兼容接口地址与 Key |
-| `owner_ids` | 管理员 Telegram 数字 ID 列表（用户端命令 / 管理端白名单） |
-| `admin_bot.token` / `admin_bot.owner_ids` | 管理端 Bot Token 与管理员 ID |
-| `admin_web.url` | Web 管理台公网 HTTPS 地址 |
-| `channels` | 渠道定义：`api_base`、`api_key`、`models`、`billing` |
-| `default_channel` | 默认渠道 key（默认 `wb`） |
-| `model_whitelist` / `default_model` | 可用模型清单 / 默认模型 |
-| `model_catalog` | 可选：模型目录（每条的 `routes` 指定渠道 + 上游模型名 + 权重） |
-| `model_pricing` | 可选：按 token 计费的价格表（缺省用内置默认价） |
-| `credits` | 积分体系：注册送分、每轮 / 工具 / 长上下文扣分、价格 |
-| `checkin` / `invite` | 签到奖励 / 邀请返佣（可关） |
-| `channel_gate` | 频道门槛（可选；`enabled: true` 才启用） |
-| `db` / `log` | SQLite 数据库路径与日志路径 |
-| `http.host` / `http.port` | 内嵌 HTTP 服务（管理台 / 支付回调，默认 127.0.0.1:8199） |
-| `reload_token` | `/reload` 热重载接口的令牌（请改成随机串） |
-| `epay` / `okpay` | 支付通道配置（可选，不填就不用） |
-| `tools` / `search_mcp` / `search_token` | 工具调用与搜索 MCP（可选） |
-| `tg_api_base` | Telegram Bot API 地址（默认官方；可改本地反代） |
-| `cert_check_domains` | 可选：管理台「服务监控」里检查证书的域名列表 |
+| `bot_token` / `bot_username` | User bot token and username |
+| `api_base` / `api_key` | OpenAI-compatible API endpoint and key |
+| `owner_ids` | Admin Telegram numeric IDs (owner commands / admin whitelist) |
+| `admin_bot.token` / `admin_bot.owner_ids` | Admin bot token and admin IDs |
+| `admin_web.url` | Public HTTPS URL of the web admin console |
+| `channels` | Channel definitions: `api_base`, `api_key`, `models`, `billing` |
+| `default_channel` | Default channel key (default `wb`) |
+| `model_whitelist` / `default_model` | Available models / default model |
+| `model_catalog` | Optional: model catalog (`routes`: channel + upstream model + weight) |
+| `model_pricing` | Optional: per-token price table (built-in defaults otherwise) |
+| `credits` | Credit system: signup bonus, per-round / tool / long-context charges |
+| `checkin` / `invite` | Daily check-in rewards / referral commission (can be disabled) |
+| `channel_gate` | Channel membership gate (optional; enabled only when `enabled: true`) |
+| `db` / `log` | SQLite database path and log path |
+| `http.host` / `http.port` | Embedded HTTP server (admin console / payment callbacks, default 127.0.0.1:8199) |
+| `reload_token` | Token for the `/reload` hot-reload endpoint (use a random string) |
+| `epay` / `okpay` | Payment gateway settings (optional) |
+| `tools` / `search_mcp` / `search_token` | Tool calling and search MCP (optional) |
+| `tg_api_base` | Telegram Bot API base (official by default; can point to a local proxy) |
+| `cert_check_domains` | Optional: domains whose certificates the console's service monitor checks |
 
-完整字段见 [`config.example.json`](config.example.json)。未填的字段多数会使用程序内置默认值。
+See [`config.example.json`](config.example.json) for all fields. Most omitted fields fall back to built-in defaults.
 
 ---
 
-## 部署与运维
+## Deployment & operations
 
 ### systemd
 
-`deploy.sh install` 会生成两个服务：
+`deploy.sh install` creates two services:
 
 - `wbbot2.service` → `/opt/wbbot2/venv/bin/python /opt/wbbot2/app.py`
 - `wbbot2admin.service` → `/opt/wbbot2/venv/bin/python /opt/wbbot2/admin.py`
 
-两者共用同一个 `bot.db`，用 `flock` 防止重复启动（同一数据库不要多开进程）。
-也可以直接复制 `deploy/wbbot2.service`、`deploy/wbbot2admin.service` 到 `/etc/systemd/system/` 后修改路径。
+They share the same `bot.db` and use `flock` to prevent duplicate starts (never run multiple instances against one database).
+You can also copy `deploy/wbbot2.service` and `deploy/wbbot2admin.service` to `/etc/systemd/system/` and adjust the paths.
 
-### 常用命令
+### Common commands
 
 ```bash
-systemctl restart wbbot2            # 重启用户端
-systemctl restart wbbot2admin       # 重启管理端
-journalctl -u wbbot2 -f             # 看日志（或 tail -f /opt/wbbot2/data/bot.log）
-./deploy.sh check                   # 自检
-./deploy.sh update                  # 更新代码并重启
+systemctl restart wbbot2            # restart the user bot
+systemctl restart wbbot2admin       # restart the admin bot
+journalctl -u wbbot2 -f             # logs (or tail -f /opt/wbbot2/data/bot.log)
+./deploy.sh check                   # self-check
+./deploy.sh update                  # pull updates and restart
 ```
 
-### 数据库
+### Database
 
-`bot.db` 是 SQLite（WAL）。主要表：`users`、`daily`、`chats`、`history`、`credit_log`、
-`orders`、`redeem`、`checkin`、`invite_*`、`apikeys`、`tickets`、`modes`、`admin_audit`、
-`usage_log`、`billing_log`。
+`bot.db` is SQLite (WAL). Main tables: `users`, `daily`, `chats`, `history`, `credit_log`,
+`orders`, `redeem`, `checkin`, `invite_*`, `apikeys`, `tickets`, `modes`, `admin_audit`,
+`usage_log`, `billing_log`.
 
-备份建议停写后用 `sqlite3 bot.db ".backup backup.db"` 做一致性快照（或连同 `-wal`、`-shm` 一起打包）。
+For backups, stop writes and use `sqlite3 bot.db ".backup backup.db"` for a consistent snapshot
+(or copy the `-wal` and `-shm` files together with the database).
 
----
-
-## 常见问题
-
-- **启动即退出 / 提示 token 无效**：看 `journalctl -u wbbot2` 或 `data/bot.log` 第一条报错；确认 `bot_token` 填对。
-- **发消息没反应**：检查服务器到 `api.telegram.org` 的网络；受限环境可在 `config.json` 设 `tg_api_base` 指向本地反代。
-- **回复 503 / 402 / 上游报错**：看上游 OpenAI 兼容接口的额度和状态，`curl` 直测 `/v1/models` 和一次最小对话。
-- **一直「正在处理…」**：上游超时或额度问题；看 `data/bot.log` 的请求错误。
-- **管理端 Bot 不回话**：确认 `admin_bot.token` 已填、`owner_ids` 包含你的数字 ID，重启 `wbbot2admin`。
-- **管理台白屏 / 打不开**：确认 `adminweb` 在 127.0.0.1:8199 监听、`admin_web.url` 填的是 HTTPS 地址、nginx 反代正确；Mini App 只能 HTTPS 打开。
-- **积分不扣 / 不涨**：看 `config.credits` 和数据库里 `users.credits`、`credit_log`。
-- **支付不到账**：确认 `notify_url` 是公网 HTTPS、支付平台白名单包含该域名，看 `orders` 表状态。
-- **加模型**：在管理端「模型目录」加一条（渠道 + 上游模型名 + 权重），或直接改 `config.json` 的 `model_whitelist` / `channels`。
+See [DEPLOY.md](DEPLOY.md) for a detailed deployment guide.
 
 ---
 
-## 反倒卖与水印
+## FAQ
 
-为了防止被换皮倒卖，项目内置了来源标记，**请勿删除**（删除即违反 LICENSE）：
-
-1. 每个源码文件头部的项目名 / 官方仓库 / 禁止倒卖声明；
-2. `branding.py` 中的 `PROJECT_NAME`、`REPO_URL`、`FINGERPRINT`、`ANTI_RESALE_NOTICE`；
-3. 用户消息中**不显示**任何可见署名；仅在 `/start`、`/help` 末尾附加不可见的零宽水印；
-4. `branding.WATERMARK_ZW`：零宽隐形水印（U+200B / U+2060 编码来源信息）；
-5. 启动日志中的 `project: ... | Anti-Resale Source License 1.0` 横幅。
-
-详见 [NOTICE.md](NOTICE.md)。
+- **Exits on start / invalid token**: check the first error in `journalctl -u wbbot2` or `data/bot.log`; verify `bot_token`.
+- **Bot doesn't respond**: check network access to `api.telegram.org`; in restricted networks set `tg_api_base` to a local proxy.
+- **503 / 402 / upstream errors**: check your OpenAI-compatible upstream quota/status; `curl` its `/v1/models` and a minimal chat request.
+- **Stuck on "processing…"**: upstream timeout or quota issue; check request errors in `data/bot.log`.
+- **Admin bot doesn't respond**: make sure `admin_bot.token` is set and `owner_ids` includes your numeric ID; restart `wbbot2admin`.
+- **Web console blank / unreachable**: confirm `adminweb` listens on 127.0.0.1:8199, `admin_web.url` is HTTPS, and nginx proxies correctly; Mini Apps require HTTPS.
+- **Credits not charged / not added**: check `config.credits`, `users.credits` and `credit_log` in the database.
+- **Payment not credited**: make sure `notify_url` is a public HTTPS URL and whitelisted by the payment provider; check the `orders` table.
+- **Add a model**: add an entry in the admin "model catalog" (channel + upstream model + weight), or edit `model_whitelist` / `channels` in `config.json`.
 
 ---
 
-## 声明
+## Anti-resale & watermarks
 
-- 本项目仅供学习、研究与合法合规的用途；请遵守你所在地区的法律法规以及 Telegram、
-  上游 API 服务商的使用条款。
-- 本项目不包含任何上游中转网关（如 wb2api 等）代码，`api_base` 由部署者自行提供。
-- `config.json`、`data/` 中的密钥与数据由部署者自行保管，请勿提交到公开仓库。
-- 许可证：[LICENSE](LICENSE)（Anti-Resale Source License 1.0）。商业运营服务无需授权；
-  **禁止倒卖源码本身**。
+To prevent rebranded resale, the project contains built-in origin markers — **do not remove them** (removing them violates the LICENSE):
+
+1. Project name / official repo / "resale prohibited" notice in every source file header;
+2. `PROJECT_NAME`, `REPO_URL`, `FINGERPRINT`, `ANTI_RESALE_NOTICE` in `branding.py`;
+3. **No visible attribution is shown in user-facing messages**; only an invisible zero-width watermark is appended to `/start` and `/help`;
+4. `branding.WATERMARK_ZW`: a zero-width watermark (U+200B / U+2060 encoding the origin);
+5. The startup log banner `project: ... | Anti-Resale Source License 1.0`.
+
+See [NOTICE.md](NOTICE.md) for details.
+
+---
+
+## Disclaimer
+
+- This project is for learning, research and lawful use only; comply with the laws of your jurisdiction
+  and the terms of service of Telegram and your upstream API provider.
+- This repository does not include any upstream gateway code (such as wb2api); you provide `api_base` yourself.
+- Keep `config.json` and `data/` (keys and user data) private; never commit them to a public repository.
+- License: [LICENSE](LICENSE) (Anti-Resale Source License 1.0). Commercial operation of the bot service
+  is free; **reselling the source code itself is prohibited**.
