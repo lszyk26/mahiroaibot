@@ -1,5 +1,5 @@
 <h1 align="center">
-  <img src="assets/logo.png" width="140" alt="Zhenxun AI logo" /><br/>
+  <img src="assets/avatar.png" width="140" alt="Zhenxun AI logo" /><br/>
   Zhenxun AI
 </h1>
 
