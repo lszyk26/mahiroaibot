@@ -4964,7 +4964,8 @@ class Bot:
             if _p:
                 _lim.append("%s %s" % ((_p.get("name") or _id).split()[0],
                                        self.vip_lim_str(_p.get("limits") or {})))
-        return ("%s\n<table bordered striped>%s</table>\n限额：%s\n"
+        # 表格前后不要换行：\n 会变成 <br>，在块之间多出一整行空白
+        return ("%s<table bordered striped>%s</table>限额：%s\n"
                 "限额内不扣积分；年付 85 折；连续包月逾期 24h → 冻结 7 天，续费即解冻"
                 % (head, "".join(_tr), " ｜ ".join(_lim)))
 
