@@ -4957,10 +4957,9 @@ class Bot:
                 bits.append("每周 %g 分" % float(lim["week"]))
             if lim.get("month"):
                 bits.append("每月 %g 分" % float(lim["month"]))
-            lines.append("• <b>%s</b> ¥%g / %d 天：%s%s"
+            lines.append("• <b>%s</b> ¥%g / %d 天：%s"
                          % (p.get("name") or pid, float(p.get("price") or 0),
-                            int(p.get("days") or 30), " · ".join(bits) or "—",
-                            " · 自动续费" if p.get("auto_renew") else ""))
+                            int(p.get("days") or 30), " · ".join(bits) or "—"))
         lines.append("")
         lines.append("会员限额内不扣积分；用完还能用积分余额继续。")
         return "\n".join(lines)
