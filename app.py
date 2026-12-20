@@ -3539,8 +3539,8 @@ class Bot:
         return await self.send(
             chat_id,
             "<b>🎰 真寻 AI · 幸运大转盘</b>\n\n"
-            "每人 1 次机会，奖品：100 / 500 / 1000 / 10000 积分、"
-            "VIP、SVIP 一个月，还有谢谢参与。\n"
+            "每人 1 次机会，奖品有积分、VIP / SVIP 月卡，还有「谢谢参与」。\n"
+            "奖品抽完即自动下架，先到先得。\n"
             "点下面按钮直接打开小程序，你的 ID 会自动填好。",
             reply_to=mid, kb=kb, html_mode=True)
 

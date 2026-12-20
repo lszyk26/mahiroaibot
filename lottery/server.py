@@ -118,7 +118,9 @@ def init_db():
 def api_info():
     con = _connect()
     try:
-        ps = [dict(r) for r in con.execute("SELECT * FROM lottery_prizes ORDER BY id")]
+        all_ps = [dict(r) for r in con.execute("SELECT * FROM lottery_prizes ORDER BY id")]
+        # 抽完的奖品自动下架：只下发还有库存的奖品 + 谢谢参与（total/left 仍按全部算）
+        ps = [p for p in all_ps if p["kind"] == "none" or int(p["left"]) > 0]
         n = con.execute("SELECT COUNT(*) FROM lottery_draws").fetchone()[0]
         rows = con.execute(
             "SELECT d.prize_label, d.ts, u.first_name, u.username "
@@ -137,8 +139,8 @@ def api_info():
             "ok": True,
             "prizes": ps,
             "draws": n,
-            "left": sum(int(p["left"]) for p in ps),
-            "total": sum(int(p["total"]) for p in ps),
+            "left": sum(int(p["left"]) for p in all_ps),
+            "total": sum(int(p["total"]) for p in all_ps),
             "recent": recent,
         }
     finally:
@@ -271,8 +273,8 @@ def api_draw(uid, ip):
             if uid in DEV_UIDS:
                 # 开发者账号：按原始库存权重随便抽（谢谢参与占一半），
                 # 不扣库存、不写 lottery_draws、不发奖、不通知 —— 想抽几次抽几次
-                pool = [(r, int(r["total"] or 0)) for r in con.execute(
-                    "SELECT * FROM lottery_prizes WHERE kind<>'none' ORDER BY id").fetchall()]
+                pool = [(r, int(r["left"] or 0)) for r in con.execute(
+                    "SELECT * FROM lottery_prizes WHERE kind<>'none' AND left>0 ORDER BY id").fetchall()]
                 nrow = con.execute(
                     "SELECT * FROM lottery_prizes WHERE kind='none' ORDER BY id LIMIT 1"
                 ).fetchone()
