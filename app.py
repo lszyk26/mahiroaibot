@@ -885,7 +885,20 @@ def rich_html_nl(text: str) -> str:
     return "".join(p if i % 2 else p.replace("\n", "<br>") for i, p in enumerate(parts))
 
 
-def kb_to_rich_html(kb) -> str:
+def split_panel_tip(text: str):
+    """面板正文最后一行若是一句「点按钮…」的提示，摘出来挂到按钮下面当引用块。"""
+    t = (text or "").rstrip()
+    if "\n" not in t:
+        return t, None
+    head, _, last = t.rpartition("\n")
+    last = last.strip()
+    if (last and len(last) <= 48 and "按钮" in last
+            and any(k in last for k in ("切换", "操作", "即可"))):
+        return head.rstrip(), last
+    return t, None
+
+
+def kb_to_rich_html(kb, tip=None) -> str:
     """inline_keyboard → Rich Message 的 <tg-button-row> 按钮（带美化样式）。
 
     当前项 = 绿色 ✓，返回/取消 = 链接样式，清除/删除类 = 红色。
@@ -925,9 +938,9 @@ def kb_to_rich_html(kb) -> str:
                              % (_st, _rich_attr(str(b["callback_data"])), _tx))
         if cells:
             out.append('<tg-button-row align="left">%s</tg-button-row>' % "".join(cells))
-    if out:
-        # 末尾留一行小字：不然最后一块是按钮行，时间戳只能另起一行，气泡底部空一大块
-        out.append('<footer>点按钮即可操作</footer>')
+    if out and tip:
+        # 末尾放一个引用块（不是小字）：占住最后一行，时间戳不会另起一行空一块
+        out.append("<blockquote>%s</blockquote>" % _rich_attr(tip))
     return "\n".join(out)
 
 
@@ -1727,10 +1740,11 @@ class Bot:
                         chat_id, len(text), _prev, text[:48])
             return _prev
         if html_mode and kb and self.cfg.get("rich_buttons", True):
-            _rh = kb_to_rich_html(kb)
+            _body, _tip = split_panel_tip(text)
+            _rh = kb_to_rich_html(kb, tip=_tip)
             if _rh:
                 _rp = {"chat_id": chat_id,
-                       "rich_message": {"html": rich_html_nl(sanitize_tg_html(text)) + "\n" + _rh}}
+                       "rich_message": {"html": rich_html_nl(sanitize_tg_html(_body)) + "\n" + _rh}}
                 if reply_to:
                     _rp["reply_parameters"] = {"message_id": reply_to,
                                                 "allow_sending_without_reply": True}
@@ -1852,10 +1866,11 @@ class Bot:
         if not (text or "").strip():
             return TG_GONE, None
         if html_mode and kb and self.cfg.get("rich_buttons", True):
-            _rh = kb_to_rich_html(kb)
+            _body, _tip = split_panel_tip(text)
+            _rh = kb_to_rich_html(kb, tip=_tip)
             if _rh:
                 _rp = {"chat_id": chat_id, "message_id": msg_id,
-                       "rich_message": {"html": rich_html_nl(sanitize_tg_html(text)) + "\n" + _rh},
+                       "rich_message": {"html": rich_html_nl(sanitize_tg_html(_body)) + "\n" + _rh},
                        "reply_markup": {"inline_keyboard": []}}
                 _st, _res = await self.call_ex("editMessageText", _timeout=_timeout,
                                                _retry=_retry, **_rp)
@@ -6950,7 +6965,7 @@ class Bot:
                 "%s\n"
                 "思考深度：<b>%s</b>（%s）\n"
                 "当前模式：<b>%s</b>\n\n"
-                "可通过下方按钮切换，无需输入命令。"
+                "点上面的按钮即可切换，无需输入命令。"
                 % (_chname, cur, _priceline,
                    THINK_LABEL.get(th, th), THINK_DESC.get(th, ""),
                    _mn or "未启用"))
