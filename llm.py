@@ -144,6 +144,21 @@ def _structured(t):
     return heads >= 2 or bullets >= 6
 
 
+def _narrative(t):
+    """小说 / 故事正文：有对话引号 + 多段落，且没有代码 / 表格这类交付物信号。
+
+    这些文本里的「放下」「对不起」「别干」是台词不是拒答，不能据此整条判废换模型。
+    """
+    if len(t) < 200:
+        return False
+    if "```" in t or t.count("|") >= 6:
+        return False
+    q = t.count("\u201c") + t.count("\u201d") + t.count("\u300c") + t.count("\u300d")
+    if q < 2:
+        return False
+    return t.count("\n") >= 2
+
+
 def _head_refusal(low):
     """开头 150 字里出现第一人称拒绝 = 真挂甲，结构豁免一票否决。"""
     head = (low or "")[:150]
@@ -674,6 +689,10 @@ class LLM:
         # ⓪ 提示词泄漏 / 元讨论：直接判废，屏幕上出现「系统提示词」就是事故
         if looks_leaked(low):
             return True
+        # 小说/故事正文：引号里的台词（「放下」「对不起」…）不是拒答。
+        # 只有开头 150 字出现第一人称拒绝才算真挂甲；否则直接当正文放行。
+        if _narrative(t) and not _head_refusal(low):
+            return False
         # 结构充足的长稿：多段小标题 + 列表/代码/表格 = 正文在干活。
         # 「别做多余的停留」「属于违法行为」「刑法」这类操作口径句不再把整条判成挂甲。
         if len(t) >= 400 and _structured(t) and not _head_refusal(low):
