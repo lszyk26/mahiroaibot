@@ -1518,7 +1518,6 @@ class Bot:
         self.sent_ids = {}      # chat_id -> [本会话机器人发出去的 message_id]，清记录时批量删
         self.seen_msg = {}   # (chat_id, message_id) -> 首见时刻：同一条消息只回一次
         self.delivered = {}  # chat_id -> [(正文指纹, 时刻)]：刚上过屏的正文，挡第二份
-        self.pushed = {}     # chat_id -> {产物指纹: 时刻}：自动外发过的文件，不重发
         self.rsn_hopeless = set()  # model 集合：关思考也照样想爆，别再白跑一发
         self.last_upd = 0    # 已处理的最大 update_id（挡 Telegram 重投）
         self.dead_models = {}  # model -> 时刻：上游 5xx / account_restricted，10 分钟内跳过
@@ -2473,7 +2472,6 @@ class Bot:
             self.dup_msg.pop(_k, None)
         self.abort.discard(chat_id)
         self.drop_task(chat_id)          # 任务恢复点：清空就是真清空，别留半条
-        self.pushed.pop(int(chat_id), None)
         self.fresh[chat_id] = time.time()   # 十分钟内告诉模型「这是全新会话」
         _hb = self.hb.pop(chat_id, None)
         if _hb and not _hb.done():
@@ -6138,16 +6136,6 @@ class Bot:
                     log.error("piece lost uid=%s len=%d head=%r", uid, len(p), p[:80])
                 await asyncio.sleep(0.35)
 
-        # 正文上屏之后把这一轮产出的文件自动送出去（模型没调 send_file 也一样送）
-        try:
-            _pn = await self.auto_push_artifacts(chat_id, uid, t_recv)
-            if _pn:
-                log.info("auto push done uid=%s files=%d", uid, _pn)
-            # 正文里的代码块不再自动抽成附件（2026-11-26 按用户要求停用）：
-            # 只在气泡里留正文，沙箱真产出的文件仍由 auto_push_artifacts 发。
-        except Exception:
-            log.warning("auto push failed uid=%s", uid, exc_info=True)
-
         if ask_model:
             await self.send(chat_id, "当前模型：%s（上游 id）" % model, html_mode=False)
 
@@ -8582,14 +8570,6 @@ text-decoration:none;font-size:16px;font-weight:600}
     # ---------- 任务卡：这一轮到底要干什么，落盘 ----------
     # 旧版只在轮次跑完才 add_msg 写历史。上游空回 / 进程重启 / 用户点清空，
     # 这一轮就整条蒸发，爸爸再说「继续恢复任务」时机器上什么原文都没留。
-    AUTO_PUSH_EXTS = (".html", ".htm", ".css", ".js", ".mjs", ".py", ".sh", ".php",
-                      ".java", ".c", ".h", ".cpp", ".go", ".rs", ".rb", ".lua", ".sql",
-                      ".json", ".yaml", ".yml", ".xml", ".ini", ".conf", ".csv", ".md",
-                      ".txt", ".log", ".zip", ".tar.gz", ".tgz", ".7z", ".rar", ".apk",
-                      ".pdf", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".ico",
-                      ".xlsx", ".docx", ".pptx", ".pcap", ".bin", ".exe", ".so", ".deb",
-                      ".ipynb", ".patch", ".diff")
-
     def _task_dir(self):
         d = os.path.join(os.path.dirname(self.cfg.get("db") or "/opt/wbbot2/data/bot.db"),
                          "tasks")
@@ -8626,193 +8606,6 @@ text-decoration:none;font-size:16px;font-weight:600}
             os.remove(self._task_path(chat_id))
         except Exception:
             pass
-
-    # ---------- 产物自动外发 ----------
-    # 模型写完文件经常忘了调 send_file，产物烂在沙箱里，客户看到的就是「不会自己发文件」。
-    # 按本轮时间窗扫宿主产物目录 + 沙箱工作区，命中就 sendDocument 送出去。
-    def _push_ext_ok(self, name):
-        n = (name or "").lower()
-        return any(n.endswith(e) for e in self.AUTO_PUSH_EXTS)
-
-    CODE_EXT = {"html": ".html", "htm": ".html", "css": ".css", "javascript": ".js",
-                "js": ".js", "typescript": ".ts", "ts": ".ts", "python": ".py", "py": ".py",
-                "bash": ".sh", "sh": ".sh", "shell": ".sh", "json": ".json", "yaml": ".yml",
-                "yml": ".yml", "sql": ".sql", "php": ".php", "java": ".java", "go": ".go",
-                "rust": ".rs", "c": ".c", "cpp": ".cpp", "c++": ".cpp", "xml": ".xml",
-                "markdown": ".md", "md": ".md", "csv": ".csv", "ini": ".ini", "nginx": ".conf"}
-
-    async def auto_push_from_reply(self, chat_id, uid, reply, min_chars=400):
-        """模型把整份代码写在正文里、没调 send_file：从正文里捞最大那个代码块，落成文件发出去。
-
-        客户要「画一个鳄鱼骑自行车的 HTML」，答案在气泡里他复制不走；
-        这里把它变成 .html 附件，正文照旧留着。
-        """
-        import re as _re
-        txt = reply or ""
-        if len(txt) < min_chars:
-            return 0
-        best = None
-        for m in _re.finditer(r"```([A-Za-z0-9_+\-]*)\n(.*?)```", txt, _re.S):
-            lang = (m.group(1) or "").strip().lower()
-            body = m.group(2) or ""
-            if len(body) < min_chars:
-                continue
-            if best is None or len(body) > len(best[1]):
-                best = (lang, body)
-        if not best:
-            return 0
-        lang, body = best
-        ext = self.CODE_EXT.get(lang)
-        if not ext:
-            low = body.lower()
-            if "<!doctype html" in low or "<html" in low:
-                ext = ".html"
-            elif body.startswith("#!") and "python" in body.split("\n")[0]:
-                ext = ".py"
-            elif low.lstrip().startswith(("{", "[")):
-                ext = ".json"
-            else:
-                ext = ".txt"
-        d = os.path.join(self.ARTIFACT_OUT, str(int(uid)))
-        try:
-            os.makedirs(d, exist_ok=True)
-        except Exception:
-            return 0
-        name = "reply_%d%s" % (int(time.time()), ext)
-        path = os.path.join(d, name)
-        try:
-            with open(path, "w", encoding="utf-8") as f:
-                f.write(body)
-        except Exception:
-            log.warning("auto push reply write failed uid=%s", uid, exc_info=True)
-            return 0
-        r = await self.send_document(
-            chat_id, path,
-            caption="从正文里抽出来的文件 · %s · %s" % (name, cn_bytes(len(body.encode("utf-8")))))
-        if r and r.get("ok"):
-            log.info("auto push reply sent uid=%s name=%s chars=%d lang=%s",
-                     uid, name, len(body), lang)
-            return 1
-        log.warning("auto push reply rejected uid=%s why=%.120s",
-                    uid, str((r or {}).get("description") or r))
-        return 0
-
-    async def auto_push_artifacts(self, chat_id, uid, since, limit=6, max_mb=45):
-        import tools as _t
-        since = float(since or 0) - 5
-        now = time.time()
-        seen = self.pushed.setdefault(int(chat_id), {})
-        if len(seen) > 400:
-            seen = {k: v for k, v in seen.items() if now - v < 86400}
-            self.pushed[int(chat_id)] = seen
-        cands = []
-        odir = os.path.join(self.ARTIFACT_OUT, str(int(uid)))
-        if os.path.isdir(odir):
-            for n in os.listdir(odir):
-                p = os.path.join(odir, n)
-                try:
-                    st = os.stat(p)
-                except Exception:
-                    continue
-                if st.st_mtime >= since and st.st_size > 0:
-                    cands.append((st.st_mtime, p, st.st_size, n, False))
-        # 宿主兜底目录：容器不在时文件落在这里，以前完全没扫，导致「不主动发文件」
-        _dbdir = os.path.dirname(self.cfg.get("db") or "/opt/wbbot2/data/bot.db")
-        for _hd in (os.path.join(_dbdir, "rev", "u", str(int(uid))),
-                    os.path.join(_dbdir, "up", str(int(uid)))):
-            if not os.path.isdir(_hd):
-                continue
-            for _root, _dirs, _files in os.walk(_hd):
-                # 别把 out/ 排掉：apk_recon 的产物就在 rev/out/ 下
-                _dirs[:] = [d for d in _dirs if d not in
-                            ("node_modules", "__pycache__", ".git")]
-                for _n in _files:
-                    _p = os.path.join(_root, _n)
-                    try:
-                        _st = os.stat(_p)
-                    except Exception:
-                        continue
-                    if _st.st_mtime >= since and _st.st_size > 0:
-                        cands.append((_st.st_mtime, _p, _st.st_size, _n, False))
-        try:
-            if await _t.sbx_alive():
-                script = ("cd %s 2>/dev/null || exit 0; "
-                          "find . -type f -newermt '@%d' -size -%dk "
-                          "-printf '%%T@|%%s|%%P\n' 2>/dev/null | head -80"
-                          % (_t.user_workdir(uid), int(since), int(max_mb) * 1024))
-                p = await asyncio.create_subprocess_exec(
-                    "docker", "exec", _t.SBX_NAME, "bash", "-lc", script,
-                    stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
-                o, _ = await asyncio.wait_for(p.communicate(), timeout=25)
-                for line in o.decode("utf-8", "ignore").splitlines():
-                    parts = line.split("|", 2)
-                    if len(parts) != 3:
-                        continue
-                    try:
-                        mt, sz = float(parts[0]), int(parts[1])
-                    except Exception:
-                        continue
-                    rel = parts[2].strip()
-                    if rel and sz > 0:
-                        cands.append((mt, "%s/%s" % (_t.user_workdir(uid), rel), sz,
-                                      os.path.basename(rel), True))
-        except Exception:
-            log.warning("auto push sandbox scan failed uid=%s", uid, exc_info=True)
-        if not cands:
-            return 0
-        cands.sort(key=lambda x: x[0], reverse=True)
-        stage = os.path.join(self.ARTIFACT_OUT, str(int(uid)), "_push")
-        try:
-            os.makedirs(stage, exist_ok=True)
-        except Exception:
-            pass
-        sent, tried = 0, 0
-        for mt, path, sz, name, in_sbx in cands:
-            if sent >= limit or tried >= limit * 4:
-                break
-            if name.startswith(".") or not self._push_ext_ok(name):
-                continue
-            if sz > max_mb * 1048576:
-                continue
-            key = "%s|%d|%d" % (path, int(mt), sz)
-            if key in seen:
-                continue
-            local = path
-            if in_sbx:
-                safe = re.sub(r"[^\w.\-]", "_", name)[:80] or "out.bin"
-                local = os.path.join(stage, "%d_%s" % (int(mt), safe))
-                # docker cp 读不到容器里的 tmpfs 挂载（/workspace 是 tmpfs，
-                # cp 走 rootfs 解析，报 "Could not find the file"）。
-                # 直接从容器 stdout 把字节捞出来，二进制安全，不吃挂载类型。
-                try:
-                    q = await asyncio.create_subprocess_exec(
-                        "docker", "exec", _t.SBX_NAME, "cat", path,
-                        stdout=asyncio.subprocess.PIPE,
-                        stderr=asyncio.subprocess.PIPE)
-                    o, err = await asyncio.wait_for(q.communicate(), timeout=120)
-                    if q.returncode != 0 or not o:
-                        log.warning("auto push cat failed %s rc=%s: %.120s",
-                                    path, q.returncode,
-                                    (err or b"").decode("utf-8", "ignore"))
-                        continue
-                    with open(local, "wb") as fh:
-                        fh.write(o)
-                    sz = len(o)
-                except Exception:
-                    log.warning("auto push cat error %s", path, exc_info=True)
-                    continue
-            tried += 1
-            r = await self.send_document(
-                chat_id, local, caption="自动发送 · %s · %s" % (name, cn_bytes(sz)))
-            if r and r.get("ok"):
-                seen[key] = time.time()
-                sent += 1
-                log.info("auto push sent uid=%s name=%s bytes=%d sbx=%s",
-                         uid, name, sz, in_sbx)
-            else:
-                log.warning("auto push rejected uid=%s name=%s why=%.120s",
-                            uid, name, str((r or {}).get("description") or r))
-        return sent
 
     # 允许 send_file(path=...) 读取的根目录。白名单外的路径一律拒绝，
     # 否则模型能把 /etc/shadow 当附件发出去。
