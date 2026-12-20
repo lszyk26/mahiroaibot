@@ -158,7 +158,8 @@
         "limits": {
           "h5": 50,
           "week": 200
-        }
+        },
+        "orig_price": 19.9
       },
       "svip": {
         "name": "SVIP 月卡",
@@ -167,7 +168,8 @@
         "auto_renew": false,
         "limits": {
           "week": 500
-        }
+        },
+        "orig_price": 49.9
       },
       "vip_auto": {
         "name": "VIP 连续包月",
@@ -177,7 +179,8 @@
         "limits": {
           "h5": 50,
           "week": 200
-        }
+        },
+        "orig_price": 19.9
       },
       "svip_auto": {
         "name": "SVIP 连续包月",
@@ -186,7 +189,8 @@
         "auto_renew": true,
         "limits": {
           "week": 500
-        }
+        },
+        "orig_price": 49.9
       },
       "vip_year": {
         "name": "VIP 年卡",
@@ -196,7 +200,8 @@
         "limits": {
           "h5": 50,
           "week": 200
-        }
+        },
+        "orig_price": 238.8
       },
       "svip_year": {
         "name": "SVIP 年卡",
@@ -205,7 +210,8 @@
         "auto_renew": false,
         "limits": {
           "week": 500
-        }
+        },
+        "orig_price": 598.8
       }
     }
   }

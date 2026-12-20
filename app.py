@@ -834,9 +834,13 @@ def md_to_html(text: str) -> str:
 TG_KEEP_TAGS = ("b", "strong", "i", "em", "u", "ins", "s", "strike", "del",
                 "code", "pre", "blockquote", "a", "span", "tg-spoiler")
 _TG_TAG_RE = re.compile(r"</?(?:%s)(?:\s[^<>]*)?/?>" % "|".join(TG_KEEP_TAGS), re.I)
+# Rich HTML 里还认这些表格标签（普通 parse_mode=HTML 不认，所以只在 rich 路径放开）
+_TG_RICH_EXTRA = ("table", "thead", "tbody", "tfoot", "tr", "th", "td", "caption")
+_TG_RICH_TAG_RE = re.compile(r"</?(?:%s)(?:\s[^<>]*)?/?>"
+                             % "|".join(TG_KEEP_TAGS + _TG_RICH_EXTRA), re.I)
 
 
-def sanitize_tg_html(text: str) -> str:
+def sanitize_tg_html(text: str, rich: bool = False) -> str:
     """只留 Telegram 认的标签，其余 <xxx> 一律转义。
     不洗这一层，模型/工具输出里随便一个 <模型> 就能让整条消息 400 蒸发。"""
     if not text or "<" not in text:
@@ -847,7 +851,7 @@ def sanitize_tg_html(text: str) -> str:
         keep.append(m.group(0))
         return "\x01%d\x01" % (len(keep) - 1)
 
-    t = _TG_TAG_RE.sub(_stash, text)
+    t = (_TG_RICH_TAG_RE if rich else _TG_TAG_RE).sub(_stash, text)
     t = t.replace("<", "&lt;").replace(">", "&gt;")
     return re.sub(r"\x01(\d+)\x01", lambda m: keep[int(m.group(1))], t)
 
@@ -1744,7 +1748,7 @@ class Bot:
             _rh = kb_to_rich_html(kb, tip=_tip)
             if _rh:
                 _rp = {"chat_id": chat_id,
-                       "rich_message": {"html": rich_html_nl(sanitize_tg_html(_body)) + "\n" + _rh}}
+                       "rich_message": {"html": rich_html_nl(sanitize_tg_html(_body, rich=True)) + "\n" + _rh}}
                 if reply_to:
                     _rp["reply_parameters"] = {"message_id": reply_to,
                                                 "allow_sending_without_reply": True}
@@ -1870,7 +1874,7 @@ class Bot:
             _rh = kb_to_rich_html(kb, tip=_tip)
             if _rh:
                 _rp = {"chat_id": chat_id, "message_id": msg_id,
-                       "rich_message": {"html": rich_html_nl(sanitize_tg_html(_body)) + "\n" + _rh},
+                       "rich_message": {"html": rich_html_nl(sanitize_tg_html(_body, rich=True)) + "\n" + _rh},
                        "reply_markup": {"inline_keyboard": []}}
                 _st, _res = await self.call_ex("editMessageText", _timeout=_timeout,
                                                _retry=_retry, **_rp)
@@ -4939,32 +4943,41 @@ class Bot:
         if not plans:
             return "VIP 会员暂未开放。"
         sub = self.vip_sub(uid)
-        lines = ["<b>VIP 会员</b>"]
         if sub:
             p = self.vip_plan(sub["plan"]) or {}
-            exp = time.strftime("%Y-%m-%d %H:%M", time.localtime(sub["expires_at"]))
-            lines.append("当前：<b>%s</b> ｜ 到期 <b>%s</b>" % (p.get("name") or sub["plan"], exp))
-            lines.append(self.vip_usage_line(uid))
+            exp = time.strftime("%Y-%m-%d", time.localtime(sub["expires_at"]))
+            head = ("<b>VIP 会员</b> ｜ 当前：<b>%s</b>，到期 <b>%s</b> ｜ %s"
+                    % (p.get("name") or sub["plan"], exp, self.vip_usage_line(uid)))
         else:
-            lines.append("当前：未开通")
-        lines.append("")
+            head = "<b>VIP 会员</b> ｜ 当前：未开通"
+        # 套餐表：和报价表一样的三列（套餐 / 原价 / 促销价），Rich Message 的真表格
+        _tr = ["<tr><th>套餐</th><th>原价</th><th>促销价</th></tr>"]
         for pid, p in plans.items():
-            lim = p.get("limits") or {}
-            bits = []
-            if lim.get("h5"):
-                bits.append("5 小时 %g 分" % float(lim["h5"]))
-            if lim.get("week"):
-                bits.append("每周 %g 分" % float(lim["week"]))
-            if lim.get("month"):
-                bits.append("每月 %g 分" % float(lim["month"]))
-            lines.append("• <b>%s</b> ¥%g / %d 天：%s"
-                         % (p.get("name") or pid, float(p.get("price") or 0),
-                            int(p.get("days") or 30), " · ".join(bits) or "—"))
-        lines.append("")
-        lines.append("会员限额内不扣积分；用完还能用积分余额继续。")
-        lines.append("年付 85 折（立省 15%）。")
-        lines.append("连续包月：到期 24 小时内未续费 → 违约冻结账号 7 天，续费立即解冻。")
-        return "\n".join(lines)
+            _price = float(p.get("price") or 0)
+            _orig = float(p.get("orig_price") or 0) or _price
+            _tr.append("<tr><td>%s（%d 天）</td><td>¥%g</td><td>¥%g</td></tr>"
+                       % (html.escape(p.get("name") or pid), int(p.get("days") or 30),
+                          _orig, _price))
+        _lim = []
+        for _id in ("vip", "svip"):
+            _p = plans.get(_id)
+            if _p:
+                _lim.append("%s %s" % ((_p.get("name") or _id).split()[0],
+                                       self.vip_lim_str(_p.get("limits") or {})))
+        return ("%s\n<table bordered striped>%s</table>\n限额：%s\n"
+                "限额内不扣积分；年付 85 折；连续包月逾期 24h → 冻结 7 天，续费即解冻"
+                % (head, "".join(_tr), " ｜ ".join(_lim)))
+
+    @staticmethod
+    def vip_lim_str(lim):
+        bits = []
+        if lim.get("h5"):
+            bits.append("5 小时 %g 分" % float(lim["h5"]))
+        if lim.get("week"):
+            bits.append("每周 %g 分" % float(lim["week"]))
+        if lim.get("month"):
+            bits.append("每月 %g 分" % float(lim["month"]))
+        return " · ".join(bits) or "—"
 
     def vip_detail_text(self):
         """每个套餐的详细说明（限额 / 折算 / 连续包月条款 / 年付折扣）。"""
@@ -4974,7 +4987,6 @@ class Bot:
         lines = ["<b>VIP 会员 · 套餐详情</b>"]
         for i, (pid, p) in enumerate(plans.items(), 1):
             lim = p.get("limits") or {}
-            lines.append("")
             lines.append("<b>%d. %s — ¥%g / %d 天</b>"
                          % (i, p.get("name") or pid, float(p.get("price") or 0),
                             int(p.get("days") or 30)))
