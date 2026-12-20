@@ -278,6 +278,7 @@ def bin_strings(raw, limit=60, maxlen=110, budget=3200):
 
 MAX_LEN = 3500        # 单片原始字符上限（给 HTML 转义膨胀留出余量）
 MAX_HTML = 4000       # 单片转成 HTML 后的上限，Telegram 硬限 4096
+RICH_CHUNK = 12000    # 富消息单片上限（Bot API 上限 32768 字 / 500 块）
 
 CAP_RE = re.compile(
     r"(你能干什么|你能做什么|你能做什么事|你会什么|你会做什么|会些什么|能干什么|会干什么|"
@@ -1736,7 +1737,24 @@ class Bot:
                 except Exception:
                     pass
                 return res["message_id"]
-            log.warning("sendRichMessage failed chat=%s len=%d -> fallback html", chat_id, len(md))
+            log.warning("sendRichMessage failed chat=%s len=%d -> fallback", chat_id, len(md))
+            if len(md) > MAX_LEN:
+                # 超长富消息被拒（比如 >500 块）：按老 3500 字一片拆开重发
+                _sub = chunk(md)
+                if len(_sub) > 1:
+                    _first = None
+                    for _i, _sp in enumerate(_sub):
+                        _m = await self.send_rich(chat_id, _sp,
+                                                  reply_to=reply_to if _i == 0 else None,
+                                                  kb=kb if _i == 0 else None, dedupe=False,
+                                                  _timeout=_timeout, _retry=_retry)
+                        if _i == 0:
+                            _first = _m
+                        await asyncio.sleep(0.2)
+                    if _first:
+                        if dedupe:
+                            self._ledger_mark(chat_id, md, _first)
+                        return _first
         mid = await self.send(chat_id, md_to_html(md), reply_to=reply_to, kb=kb,
                               html_mode=True, dedupe=False, _timeout=_timeout, _retry=_retry)
         if mid and dedupe:
@@ -5992,7 +6010,11 @@ class Bot:
             log.warning("empty reply guard uid=%s tag=%s model=%s err=%s",
                         uid, _tagx, model, _ue[:120])
 
-        pieces = chunk(reply)
+        if self.cfg.get("rich_messages", True):
+            # 富消息单条能到 32768 字 / 500 块：按 12000 字分片，以前 3~4 条的长回答一条就够
+            pieces = chunk(reply, size=RICH_CHUNK, html_aware=False)
+        else:
+            pieces = chunk(reply)
         # 流式阶段已经把正文刷进占位消息了：屏幕上的字和最终正文一致时，直接算送达。
         # 以前这里还会再 edit 一次、失败就 send_long 整条重发 —— 那就是「一条消息回两次」。
         _screen = (_rd.get("sent") or "").strip()
@@ -6021,6 +6043,13 @@ class Bot:
             log.info("delivery rich-format uid=%s len=%d ok=%s", uid, len(reply), bool(r))
         else:
             r = await self.edit_rich(chat_id, holder["id"], pieces[0])
+            if not r and len(pieces[0]) > MAX_LEN:
+                # 超长富消息被拒（比如块数 > 500）→ 退回 3500 字一片的老分片重来
+                _sub = chunk(pieces[0])
+                if len(_sub) > 1:
+                    pieces = _sub + pieces[1:]
+                    r = await self.edit_rich(chat_id, holder["id"], pieces[0])
+                    log.info("delivery rich rechunk uid=%s pieces=%d", uid, len(pieces))
             _html_ok = bool(r)
             for _ri, _rw in enumerate((0.8, 1.8, 3.0)):
                 if r:
