@@ -46,7 +46,8 @@ import workdirs                                 # noqa: E402
 import uploadapp                                # noqa: E402
 import revkit                                   # noqa: E402
 from invite import Invite                       # noqa: E402
-from tickets import Tickets, tag_name as tk_tag_name, status_name as tk_status_name  # noqa: E402
+from tickets import (Tickets, tag_name as tk_tag_name, status_name as tk_status_name,  # noqa: E402
+                     priority_name as tk_priority_name)
 from prompthub import PromptHub, EDITABLE as PROMPT_EDITABLE, EXPLAIN as PROMPT_EXPLAIN  # noqa: E402
 
 # 把「实际暴露给模型的全部工具名」注册给清洗器：内置 + HexStrike + 逆向工具。
@@ -556,7 +557,7 @@ HELP = """<b>真寻 AI</b> ｜ 三步上手
 • 换模型 / 换思考深度 → 点面板按钮
 • 答一半停了、想让它接着干 → 打开「自动续写」
 • 想换话题 → 「只清上下文（留文件）」
-• 有问题、要退款 → 「提交工单」
+• 有问题、要退款 → 「工单支持」
 
 <b>常见问题</b>
 • 为什么这一轮扣了 2 分？→ 这一轮调了工具，按工具价算
@@ -6897,6 +6898,8 @@ class Bot:
                                kb=self.mode_panel_kb(chat_id), html_mode=True)
 
     # ---------------------------------------------------------------- 工单（用户端）
+    TK_PRIORITIES = [("low", "低"), ("normal", "中"), ("high", "高")]
+
     def tk_kb_main(self):
         return {"inline_keyboard": [
             [{"text": "功能异常", "callback_data": "k:tag:bug"},
@@ -6906,26 +6909,52 @@ class Bot:
             [{"text": "我的工单", "callback_data": "k:list"},
              {"text": "返回", "callback_data": "a:home"}]]}
 
+    def tk_prio_kb(self):
+        return {"inline_keyboard": [
+            [{"text": label, "callback_data": "k:pri:%s" % p}
+             for p, label in self.TK_PRIORITIES],
+            [{"text": "取消", "callback_data": "k:cancel"}]]}
+
+    async def tk_show(self, chat_id, mid0, txt, kb=None):
+        """工单交互一律原地改消息：点按钮不再往下新发一条，底部就不会叠一层键盘。"""
+        if mid0:
+            r = await self.edit(chat_id, mid0, txt, kb=kb, html_mode=True)
+            if r is not None:
+                return r
+        return await self.send(chat_id, txt, kb=kb, html_mode=True)
+
     async def tk_callback(self, chat_id, uid, cq, sub):
         mid0 = cq["message"]["message_id"]
         await self.call("answerCallbackQuery", callback_query_id=cq["id"], text=".")
         if sub == "new":
             self.tk_state.pop(chat_id, None)
-            return await self.send(
-                chat_id,
-                "<b>提交工单</b>\n"
+            return await self.tk_show(
+                chat_id, mid0,
+                "<b>工单支持</b>\n"
                 "先选一个标签，工单会直接送到管理员。\n"
-                "内容支持文字、图片、视频，一次工单可以连发多条。",
-                reply_to=mid0, kb=self.tk_kb_main(), html_mode=True)
+                "内容支持文字、图片、视频、文件，一次工单可以连发多条。",
+                kb=self.tk_kb_main())
         if sub.startswith("tag:"):
             tag = sub[4:]
-            self.tk_state[chat_id] = {"stage": "collect", "tag": tag, "body": [], "media": []}
-            return await self.send(
-                chat_id,
-                "已选标签：<b>%s</b>\n\n"
-                "现在把问题发过来，文字、图片、视频都行，可以连发几条。\n"
-                "发完点「提交工单」。" % tk_tag_name(tag),
-                reply_to=mid0, html_mode=True,
+            self.tk_state[chat_id] = {"stage": "prio", "tag": tag, "priority": "normal",
+                                      "body": [], "media": [], "panel": mid0}
+            return await self.tk_show(
+                chat_id, mid0,
+                "已选标签：<b>%s</b>\n\n请选择优先级：" % tk_tag_name(tag),
+                kb=self.tk_prio_kb())
+        if sub.startswith("pri:"):
+            p = sub[4:]
+            st = self.tk_state.get(chat_id) or {}
+            if st.get("stage") != "prio":
+                return await self.tk_show(chat_id, mid0,
+                                          "会话已过期，请重新进入「工单支持」。",
+                                          kb=self.tk_kb_main())
+            st["priority"], st["stage"], st["panel"] = p, "collect", mid0
+            return await self.tk_show(
+                chat_id, mid0,
+                "标签：<b>%s</b> ｜ 优先级：<b>%s</b>\n\n"
+                "现在把问题发过来：文字、图片、视频、文件都行，可以连发几条。\n"
+                "发完点「提交工单」。" % (tk_tag_name(st.get("tag")), tk_priority_name(p)),
                 kb={"inline_keyboard": [
                     [{"text": "提交工单", "callback_data": "k:sub"},
                      {"text": "取消", "callback_data": "k:cancel"}]]})
@@ -6933,8 +6962,8 @@ class Bot:
             return await self.tk_submit(chat_id, uid, mid0)
         if sub == "cancel":
             self.tk_state.pop(chat_id, None)
-            return await self.send(chat_id, "已取消，没有提交工单。",
-                                   reply_to=mid0, kb=self.start_kb(chat_id))
+            return await self.tk_show(chat_id, mid0, "已取消，没有提交工单。",
+                                      kb=self.start_kb(chat_id))
         if sub == "list":
             return await self.tk_my_list(chat_id, uid, mid0)
         if sub.startswith("view:"):
@@ -6943,13 +6972,16 @@ class Bot:
             tid = int(sub[6:])
             row = self.tickets.get(tid)
             if not row or row["uid"] != int(uid):
-                return await self.send(chat_id, "没有这张工单。", reply_to=mid0)
+                return await self.tk_show(chat_id, mid0, "没有这张工单。",
+                                          kb=self.tk_kb_main())
             if row["status"] == "closed":
-                return await self.send(chat_id, "工单 #%d 已关闭，不能再回复。要补充请新开一单。" % tid,
-                                       reply_to=mid0, kb=self.tk_kb_main())
+                return await self.tk_show(chat_id, mid0,
+                                          "工单 #%d 已关闭，不能再回复。要补充请新开一单。" % tid,
+                                          kb=self.tk_kb_main())
             self.tk_state[chat_id] = {"stage": "reply", "tid": tid, "tag": row["tag"],
-                                      "body": [], "media": []}
-            return await self.send(chat_id, "直接发内容，会作为工单 #%d 的补充。" % tid, reply_to=mid0)
+                                      "body": [], "media": [], "panel": mid0}
+            return await self.tk_show(chat_id, mid0,
+                                      "直接发内容，会作为工单 #%d 的补充。" % tid)
 
     async def tk_feed(self, chat_id, uid, mid, msg, text, photo):
         """把用户这一条吃进工单。返回 True 表示已消费，不再走模型。"""
@@ -6973,21 +7005,32 @@ class Bot:
             got = "文字"
         if not got:
             return False
-        n = len(st.get("body") or []) + len(st.get("media") or [])
+        if stage == "prio":
+            await self.send(chat_id, "请先点上面的按钮选择优先级（低 / 中 / 高）。",
+                            reply_to=mid)
+            return True
+        _pm = st.get("panel")
         if stage == "reply":
             self.tickets.add_msg(st["tid"], uid, "user",
                                  "\n".join(st.get("body") or []), st.get("media") or [])
             self.tk_state.pop(chat_id, None)
-            await self.send(chat_id, "已追加到工单 #%d。" % st["tid"],
-                            reply_to=mid, kb={"inline_keyboard": [
-                                [{"text": "查看工单", "callback_data": "k:view:%d" % st["tid"]}]]})
+            _txt = "已追加到工单 #%d。" % st["tid"]
+            _kb = {"inline_keyboard": [
+                [{"text": "查看工单", "callback_data": "k:view:%d" % st["tid"]}]]}
+            if not (_pm and await self.edit(chat_id, _pm, _txt, kb=_kb, html_mode=True)):
+                await self.send(chat_id, _txt, reply_to=mid, kb=_kb, html_mode=True)
             await self.tk_notify_owners(st["tid"], extra="用户补充了内容")
             return True
-        await self.send(chat_id, "已收到%s（第 %d 条）。继续发，或点「提交工单」。" % (got, n),
-                        reply_to=mid,
-                        kb={"inline_keyboard": [
-                            [{"text": "提交工单", "callback_data": "k:sub"},
-                             {"text": "取消", "callback_data": "k:cancel"}]]})
+        n = len(st.get("body") or []) + len(st.get("media") or [])
+        _txt = ("标签：%s ｜ 优先级：%s\n"
+                "已收到：%s（第 %d 条）。继续发，或点「提交工单」。"
+                % (tk_tag_name(st.get("tag")), tk_priority_name(st.get("priority")),
+                   got, n))
+        _kb = {"inline_keyboard": [
+            [{"text": "提交工单", "callback_data": "k:sub"},
+             {"text": "取消", "callback_data": "k:cancel"}]]}
+        if not (_pm and await self.edit(chat_id, _pm, _txt, kb=_kb, html_mode=True)):
+            await self.send(chat_id, _txt, reply_to=mid, kb=_kb, html_mode=True)
         return True
 
     async def tk_submit(self, chat_id, uid, mid0):
@@ -6995,17 +7038,20 @@ class Bot:
         body = "\n".join(st.get("body") or []).strip()
         media = st.get("media") or []
         if not body and not media:
-            return await self.send(chat_id, "还没收到内容。先发文字、图片或视频，再点提交。",
-                                   reply_to=mid0)
-        tid = self.tickets.create(uid, st.get("tag") or "other", body, media)
+            return await self.tk_show(
+                chat_id, mid0, "还没收到内容。先发文字、图片、视频或文件，再点提交。",
+                kb={"inline_keyboard": [
+                    [{"text": "取消", "callback_data": "k:cancel"}]]})
+        tid = self.tickets.create(uid, st.get("tag") or "other", body, media,
+                                  priority=st.get("priority") or "normal")
         self.tk_state.pop(chat_id, None)
-        log.info("ticket new tid=%s uid=%s tag=%s media=%d body=%d",
-                 tid, uid, st.get("tag"), len(media), len(body))
-        await self.send(
-            chat_id,
-            "工单 <b>#%d</b> 已提交。\n标签：%s\n管理员回复会直接发到这里。工单关闭后不能再回复。"
-            % (tid, tk_tag_name(st.get("tag"))),
-            reply_to=mid0, html_mode=True,
+        log.info("ticket new tid=%s uid=%s tag=%s prio=%s media=%d body=%d",
+                 tid, uid, st.get("tag"), st.get("priority"), len(media), len(body))
+        await self.tk_show(
+            chat_id, mid0,
+            "工单 <b>#%d</b> 已提交。\n标签：%s ｜ 优先级：%s\n"
+            "管理员回复会直接发到这里。工单关闭后不能再回复。"
+            % (tid, tk_tag_name(st.get("tag")), tk_priority_name(st.get("priority"))),
             kb={"inline_keyboard": [
                 [{"text": "查看工单", "callback_data": "k:view:%d" % tid},
                  {"text": "返回", "callback_data": "a:home"}]]})
@@ -7015,9 +7061,9 @@ class Bot:
         row = self.tickets.get(tid)
         if not row:
             return
-        txt = ("<b>工单 #%d</b>%s\n用户：<code>%d</code>\n标签：%s\n时间：%s"
+        txt = ("<b>工单 #%d</b>%s\n用户：<code>%d</code>\n标签：%s ｜ 优先级：%s\n时间：%s"
                % (tid, ("｜" + extra) if extra else "", row["uid"], tk_tag_name(row["tag"]),
-                  tb.fmt(row["created_at"] or 0)))
+                  tk_priority_name(row["priority"]), tb.fmt(row["created_at"] or 0)))
         for o in sorted(self.owner_ids):
             try:
                 await self.send(o, txt, html_mode=True,
@@ -7029,28 +7075,30 @@ class Bot:
     async def tk_my_list(self, chat_id, uid, mid0=None):
         rows = self.tickets.mine(uid)
         if not rows:
-            return await self.send(chat_id, "你还没有提交过工单。", reply_to=mid0,
-                                   kb=self.tk_kb_main())
+            return await self.tk_show(chat_id, mid0, "你还没有提交过工单。",
+                                      kb=self.tk_kb_main())
         lines = ["<b>我的工单</b>", ""]
         btns = []
         for r in rows:
-            lines.append("#%d ｜ %s ｜ %s ｜ %s"
+            lines.append("#%d ｜ %s ｜ %s ｜ %s ｜ %s"
                          % (r["id"], tk_status_name(r["status"]), tk_tag_name(r["tag"]),
-                            tb.fmt(r["created_at"] or 0)))
-            btns.append([{"text": "#%d %s" % (r["id"], tk_status_name(r["status"])),
+                            tk_priority_name(r["priority"]), tb.fmt(r["created_at"] or 0)))
+            btns.append([{"text": "#%d %s ｜ %s" % (r["id"], tk_status_name(r["status"]),
+                                                    tk_tag_name(r["tag"])),
                           "callback_data": "k:view:%d" % r["id"]}])
-        btns.append([{"text": "新提交工单", "callback_data": "k:new"},
+        btns.append([{"text": "新建工单", "callback_data": "k:new"},
                      {"text": "返回", "callback_data": "a:home"}])
-        await self.send(chat_id, "\n".join(lines), reply_to=mid0,
-                        kb={"inline_keyboard": btns}, html_mode=True)
+        await self.tk_show(chat_id, mid0, "\n".join(lines),
+                           kb={"inline_keyboard": btns})
 
     async def tk_view(self, chat_id, uid, tid, mid0=None, is_admin=False):
         row = self.tickets.get(tid)
         if not row:
-            return await self.send(chat_id, "工单不存在。", reply_to=mid0)
+            return await self.tk_show(chat_id, mid0, "工单不存在。", kb=self.tk_kb_main())
         lines = ["<b>工单 #%d</b>" % tid,
                  "状态：%s" % tk_status_name(row["status"]),
-                 "标签：%s" % tk_tag_name(row["tag"]), ""]
+                 "标签：%s" % tk_tag_name(row["tag"]),
+                 "优先级：%s" % tk_priority_name(row["priority"]), ""]
         msgs = self.tickets.msgs(tid)
         for m in msgs:
             if is_admin:
@@ -7066,8 +7114,7 @@ class Bot:
         if not is_admin and row["status"] != "closed":
             btns.append([{"text": "继续回复", "callback_data": "k:reply:%d" % tid}])
         btns.append([{"text": "返回", "callback_data": ("k:list" if not is_admin else "tk:l:open:0")}])
-        await self.send(chat_id, "\n".join(lines), reply_to=mid0,
-                        kb={"inline_keyboard": btns}, html_mode=True)
+        await self.tk_show(chat_id, mid0, "\n".join(lines), kb={"inline_keyboard": btns})
         for m in msgs:
             for md in self.tickets.media_of(m):
                 await self.tk_send_media(chat_id, md, m["role"])
@@ -7098,7 +7145,7 @@ class Bot:
              {"text": "充值", "callback_data": "a:pay"}],
             [{"text": "签到领积分", "callback_data": "a:checkin"},
              {"text": "邀请好友赚积分", "callback_data": "a:invite"}],
-            [{"text": "提交工单", "callback_data": "k:new"},
+            [{"text": "工单支持", "callback_data": "k:new"},
              {"text": "帮助 / 新手教程", "callback_data": "a:help"}],
             [{"text": "更多设置（渠道 / 模式 / 清空）", "callback_data": "a:adv"}],
         ]
@@ -8819,9 +8866,9 @@ text-decoration:none;font-size:16px;font-weight:600}
                             kb={"inline_keyboard": rows}, html_mode=True)
         elif data == "a:redeem":
             await self.call("answerCallbackQuery", callback_query_id=cq["id"], text="兑换码")
-            await self.send(chat_id,
+            await self.edit(chat_id, cq["message"]["message_id"],
                             "请直接发送兑换码，系统将自动识别并充值。",
-                            reply_to=cq["message"]["message_id"], kb=self.back_kb())
+                            kb=self.back_kb(), html_mode=True)
         elif data == "a:invite":
             txt, kb = self.invite_home(uid)
             await self.call("answerCallbackQuery", callback_query_id=cq["id"], text="邀请")
@@ -8899,7 +8946,7 @@ text-decoration:none;font-size:16px;font-weight:600}
 
         # ---- 工单输入态：优先吃掉消息，别让它掉进模型 ----
         _tk = self.tk_state.get(chat_id)
-        if _tk and _tk.get("stage") in ("collect", "reply"):
+        if _tk and _tk.get("stage") in ("collect", "reply", "prio"):
             _done = await self.tk_feed(chat_id, uid, mid, msg, text, photo)
             if _done:
                 return

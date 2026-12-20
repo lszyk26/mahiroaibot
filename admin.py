@@ -444,8 +444,9 @@ class AdminBot(ChanPoolMixin):
         for r in rows:
             u = self.store.get_user(int(r["uid"])) or {}
             nm = str((u.get("first_name") or u.get("username") or "") if u else "")[:10]
-            lines.append("#%d ｜ %s ｜ %s ｜ %d %s ｜ %s"
+            lines.append("#%d ｜ %s ｜ %s ｜ %s ｜ %d %s ｜ %s"
                          % (r["id"], tkmod.status_name(r["status"]), tkmod.tag_name(r["tag"]),
+                            tkmod.priority_name(r["priority"]),
                             int(r["uid"]), nm,
                             tb.fmt(r["created_at"] or 0)))
             btns.append([{"text": "#%d %s ｜ %s" % (r["id"], tkmod.tag_name(r["tag"]),
@@ -467,6 +468,7 @@ class AdminBot(ChanPoolMixin):
         lines = ["<b>工单 #%d</b>" % tid,
                  "状态：%s" % tkmod.status_name(row["status"]),
                  "标签：%s" % tkmod.tag_name(row["tag"]),
+                 "优先级：%s" % tkmod.priority_name(row["priority"]),
                  "用户：<code>%d</code>" % int(row["uid"]), ""]
         for m in self.tickets.msgs(tid):
             who = "用户" if m["role"] == "user" else "管理员"

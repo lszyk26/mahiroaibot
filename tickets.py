@@ -20,6 +20,9 @@ import time
 TAGS = [("bug", "功能异常"), ("feature", "功能建议"), ("pay", "充值问题"), ("other", "其他")]
 TAG_MAP = dict(TAGS)
 
+PRIORITIES = [("low", "低"), ("normal", "中"), ("high", "高")]
+PRIORITY_MAP = dict(PRIORITIES)
+
 STATUS = {"open": "待处理", "processing": "处理中", "resolved": "已解决", "closed": "已关闭"}
 STATUS_ORDER = ["open", "processing", "resolved", "closed"]
 
@@ -28,6 +31,7 @@ CREATE TABLE IF NOT EXISTS tickets(
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
   uid        INTEGER NOT NULL,
   tag        TEXT,
+  priority   TEXT DEFAULT 'normal',
   title      TEXT,
   status     TEXT DEFAULT 'open',
   admin_id   INTEGER,
@@ -70,15 +74,22 @@ class Tickets:
     def ensure(self):
         c = self.store.conn()
         c.executescript(DDL)
+        # 老库迁移：优先级列（低 / 中 / 高）
+        try:
+            c.execute("ALTER TABLE tickets ADD COLUMN priority TEXT DEFAULT 'normal'")
+        except Exception:
+            pass
         c.commit()
 
     # ------------------------------------------------------------ 写
-    def create(self, uid, tag, body, media=None, title=""):
+    def create(self, uid, tag, body, media=None, title="", priority="normal"):
         now = int(time.time())
         c = self.store.conn()
         cur = c.execute(
-            "INSERT INTO tickets(uid,tag,title,status,created_at,updated_at) VALUES(?,?,?,'open',?,?)",
-            (int(uid), tag or "other", (title or (body or ""))[:80], now, now))
+            "INSERT INTO tickets(uid,tag,priority,title,status,created_at,updated_at) "
+            "VALUES(?,?,?,?,'open',?,?)",
+            (int(uid), tag or "other", priority or "normal",
+             (title or (body or ""))[:80], now, now))
         tid = int(cur.lastrowid)
         c.execute("INSERT INTO ticket_msgs(tid,uid,role,body,media,created_at) VALUES(?,?,?,?,?,?)",
                   (tid, int(uid), "user", body or "", json.dumps(media or [], ensure_ascii=False), now))
@@ -157,3 +168,7 @@ def tag_name(tag):
 
 def status_name(st):
     return STATUS.get(st or "", st or "待处理")
+
+
+def priority_name(p):
+    return PRIORITY_MAP.get(p or "", "中")
