@@ -7153,14 +7153,8 @@ class Bot:
             return False
 
     def start_kb(self, chat_id):
-        """常驻入口：折叠模式下只给一个「更多功能」按钮，点开再看全部。"""
-        if self.menu_fold_of(chat_id) == 1:
-            return {"inline_keyboard": [[
-                {"text": "更多功能", "callback_data": "a:menuopen"}]]}
-        return self.full_kb(chat_id)
-
-    def full_kb(self, chat_id):
-        """全部功能按钮（折叠模式下从「更多功能」点开）。"""
+        """常驻入口。menu_fold=1 → 折叠成菜单（常用按钮 + 更多设置入口）；
+        menu_fold=0/未选 → 全部显示：把「更多设置」里的按钮也直接铺出来。"""
         th = self.think_of(chat_id)
         uid = self.chat_uid.get(chat_id) or chat_id
         _tk_row = [{"text": "工单支持", "callback_data": "k:new"}]
@@ -7174,10 +7168,23 @@ class Bot:
             [{"text": "签到领积分", "callback_data": "a:checkin"},
              {"text": "邀请好友赚积分", "callback_data": "a:invite"}],
             _tk_row,
-            [{"text": "更多设置（渠道 / 模式 / 清空）", "callback_data": "a:adv"}],
         ]
         if self.menu_fold_of(chat_id) == 1:
-            rows.append([{"text": "收起菜单", "callback_data": "a:menuclosed"}])
+            # 折叠成菜单：高级功能收进「更多设置」
+            rows.append([{"text": "更多设置（渠道 / 模式 / 清空）", "callback_data": "a:adv"}])
+        else:
+            # 全部显示：把「更多设置」里的按钮也直接铺出来
+            cont = "自动续写：开" if self.cont_on(chat_id) else "自动续写：关"
+            rows += [
+                [{"text": "切换渠道", "callback_data": "c:__open"},
+                 {"text": "模式切换：%s" % (self.mode_name_of(chat_id) or "未启用"),
+                  "callback_data": "x:__open"}],
+                [{"text": cont, "callback_data": "a:cont"},
+                 {"text": "我的 ID", "callback_data": "a:id"}],
+                [{"text": "只清上下文（留文件）", "callback_data": "a:resetctx"},
+                 {"text": "全部清除（含文件）", "callback_data": "a:resetall"}],
+                [{"text": "菜单样式：全部显示", "callback_data": "a:menutoggle"}],
+            ]
         # 频道奖励：没领过才插这一行，只有一个按钮，点开再操作
         g = self.gate_cfg()
         if g.get("enabled") and not self.store.has_channel_bonus(chat_id, g.get("username") or ""):
@@ -7206,7 +7213,7 @@ class Bot:
              {"text": "我的 ID", "callback_data": "a:id"}],
             [{"text": "只清上下文（留文件）", "callback_data": "a:resetctx"},
              {"text": "全部清除（含文件）", "callback_data": "a:resetall"}],
-            [{"text": "菜单样式：%s" % ("折叠成一个按钮" if self.menu_fold_of(chat_id) == 1
+            [{"text": "菜单样式：%s" % ("折叠成菜单" if self.menu_fold_of(chat_id) == 1
                                    else "全部显示"), "callback_data": "a:menutoggle"}],
             [{"text": "返回面板", "callback_data": "a:home"}],
         ]}
@@ -7270,7 +7277,7 @@ class Bot:
     def onboard_kb(self):
         return {"inline_keyboard": [
             [{"text": "全部显示", "callback_data": "o:full"},
-             {"text": "折叠成一个按钮", "callback_data": "o:fold"}],
+             {"text": "折叠成菜单", "callback_data": "o:fold"}],
             [{"text": "怎么开口？看几个例子", "callback_data": "o:go"}],
             [{"text": "看全部功能", "callback_data": "o:panel"}],
         ]}
@@ -8839,21 +8846,11 @@ text-decoration:none;font-size:16px;font-weight:600}
             await self.call("answerCallbackQuery", callback_query_id=cq["id"], text="更多设置")
             await self.edit(chat_id, cq["message"]["message_id"], self.adv_text(chat_id),
                             kb=self.adv_kb(chat_id), html_mode=True)
-        elif data == "a:menuopen":
-            await self.call("answerCallbackQuery", callback_query_id=cq["id"], text="全部功能")
-            await self.edit(chat_id, cq["message"]["message_id"],
-                            self.start_panel(chat_id), kb=self.full_kb(chat_id),
-                            html_mode=True)
-        elif data == "a:menuclosed":
-            await self.call("answerCallbackQuery", callback_query_id=cq["id"], text="已收起")
-            await self.edit(chat_id, cq["message"]["message_id"],
-                            self.start_panel(chat_id), kb=self.start_kb(chat_id),
-                            html_mode=True)
         elif data == "a:menutoggle":
             _nf = 0 if self.menu_fold_of(chat_id) == 1 else 1
             self.store.set_menu_fold(chat_id, _nf)
             await self.call("answerCallbackQuery", callback_query_id=cq["id"],
-                            text="菜单已设为：" + ("折叠成一个按钮" if _nf else "全部显示"))
+                            text="菜单已设为：" + ("折叠成菜单" if _nf else "全部显示"))
             await self.edit(chat_id, cq["message"]["message_id"], self.adv_text(chat_id),
                             kb=self.adv_kb(chat_id), html_mode=True)
         elif data == "a:home":
