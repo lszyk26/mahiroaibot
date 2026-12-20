@@ -876,6 +876,48 @@ def rich_md(text: str) -> str:
     return _RICH_FENCE.sub(_btn, text or "")
 
 
+def kb_to_rich_html(kb) -> str:
+    """inline_keyboard → Rich Message 的 <tg-button-row> 按钮（带美化样式）。
+
+    当前项 = 绿色 ✓，返回/取消 = 链接样式，清除/删除类 = 红色。
+    返回空串表示这个键盘里没有能转的按钮（调用方走老 reply_markup）。
+    """
+    rows = (kb or {}).get("inline_keyboard") or []
+    out = []
+    for row in rows:
+        cells = []
+        for b in row:
+            if not isinstance(b, dict):
+                continue
+            label = str(b.get("text") or "").strip()
+            if not label:
+                continue
+            style = ""
+            if label.startswith("[当前]"):
+                label = "✓ " + label[len("[当前]"):].strip()
+                style = "success"
+            elif "当前" in label:
+                style = "success"
+            elif label.startswith("返回") or label in ("取消", "再看看"):
+                style = "link"
+            elif any(k in label for k in ("清除", "清空", "删除", "重置", "注销", "强行停止")):
+                style = "danger"
+            _st = (' style="%s"' % style) if style else ""
+            _tx = _rich_attr(label)
+            if b.get("url"):
+                cells.append('<tg-button type="url"%s url="%s">%s</tg-button>'
+                             % (_st, _rich_attr(str(b["url"])), _tx))
+            elif b.get("web_app"):
+                cells.append('<tg-button type="web_app"%s url="%s">%s</tg-button>'
+                             % (_st, _rich_attr(str((b.get("web_app") or {}).get("url") or "")), _tx))
+            elif "callback_data" in b:
+                cells.append('<tg-button type="callback_data"%s data="%s">%s</tg-button>'
+                             % (_st, _rich_attr(str(b["callback_data"])), _tx))
+        if cells:
+            out.append('<tg-button-row align="left">%s</tg-button-row>' % "".join(cells))
+    return "\n".join(out)
+
+
 def _split_long_line(line, size):
     """超长单行（宽表格 / 一行上万字的命令串）按标点切，切不到才硬切。
 
@@ -1671,6 +1713,27 @@ class Bot:
             log.warning("dup suppressed chat=%s len=%d mid=%s head=%r",
                         chat_id, len(text), _prev, text[:48])
             return _prev
+        if html_mode and kb and self.cfg.get("rich_buttons", True):
+            _rh = kb_to_rich_html(kb)
+            if _rh:
+                _rp = {"chat_id": chat_id,
+                       "rich_message": {"html": sanitize_tg_html(text) + "\n" + _rh}}
+                if reply_to:
+                    _rp["reply_parameters"] = {"message_id": reply_to,
+                                                "allow_sending_without_reply": True}
+                _res = await self.call("sendRichMessage", _timeout=_timeout, _retry=_retry, **_rp)
+                if _res is not None:
+                    if dedupe:
+                        self._ledger_mark(chat_id, text, _res["message_id"])
+                    try:
+                        _box = self.sent_ids.setdefault(chat_id, [])
+                        _box.append(int(_res["message_id"]))
+                        if len(_box) > 400:
+                            del _box[:-400]
+                    except Exception:
+                        pass
+                    return _res["message_id"]
+                log.warning("sendRichMessage(buttons) failed chat=%s -> fallback keyboard", chat_id)
         params = {"chat_id": chat_id, "text": text}
         if html_mode:
             params["text"] = sanitize_tg_html(text)
@@ -1775,6 +1838,20 @@ class Bot:
         text = scrub_promo(text)
         if not (text or "").strip():
             return TG_GONE, None
+        if html_mode and kb and self.cfg.get("rich_buttons", True):
+            _rh = kb_to_rich_html(kb)
+            if _rh:
+                _rp = {"chat_id": chat_id, "message_id": msg_id,
+                       "rich_message": {"html": sanitize_tg_html(text) + "\n" + _rh},
+                       "reply_markup": {"inline_keyboard": []}}
+                _st, _res = await self.call_ex("editMessageText", _timeout=_timeout,
+                                               _retry=_retry, **_rp)
+                if _st == TG_OK:
+                    return TG_OK, (_res if _res is not None else {"ok": True})
+                if _st == TG_GONE:
+                    return TG_GONE, None
+                log.warning("edit rich+buttons failed chat=%s mid=%s -> fallback keyboard",
+                            chat_id, msg_id)
         params = {"chat_id": chat_id, "message_id": msg_id, "text": text}
         if html_mode:
             params["text"] = sanitize_tg_html(text)
