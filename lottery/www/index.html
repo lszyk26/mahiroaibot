@@ -459,6 +459,7 @@ input::placeholder{color:#6b7198}
       if (!r.ok) { $('#err').textContent = r.err || '查询失败'; return; }
       if (r.banned) { $('#err').textContent = '该账号已被封禁，无法参与抽奖。'; return; }
       S.user = r;
+      try { localStorage.setItem('zx_lottery_uid', String(r.uid)); } catch (e) {}
       $('#gate').hidden = true;
       if (r.drawn) {
         showDone(r.drawn.name, r.drawn.ts);
@@ -550,6 +551,7 @@ input::placeholder{color:#6b7198}
       if (r && r.ok) { S.info = r; renderInfo(); }
     });
     var q = new URLSearchParams(location.search).get('id');
+    if (!q) { try { q = localStorage.getItem('zx_lottery_uid') || ''; } catch (e) {} }
     if (q) { $('#q').value = q; doLookup(); }
   }
 
