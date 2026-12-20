@@ -1262,97 +1262,6 @@ AUTO_EXEC_BAD = re.compile(
     r"\bhydra\b|\bmedusa\b|\bsqlmap\b|\bmimikatz\b)", re.I)
 
 
-_RECON_TPL = r"""T='__TGT__'
-export HOME=/workspace
-export PATH=/share/bin:$PATH
-echo "=== DNS ==="
-dig +short A $T; dig +short AAAA $T
-echo "=== NS ==="; dig +short NS $T
-echo "=== MX/TXT ==="; dig +short MX $T; dig +short TXT $T
-echo "=== WHOIS ==="
-whois $T 2>/dev/null | grep -Ei "registrar:|creation date|registry expiry|name server|country" | head -10
-echo "=== HTTPX ==="
-timeout 12 httpx -u https://$T -silent -title -tech-detect -status-code -web-server -timeout 8 -no-color < /dev/null > /tmp/httpx.txt 2>/dev/null; head -3 /tmp/httpx.txt
-echo "=== HEAD HTTPS ==="; curl -sSI -m 10 https://$T/ | head -18
-echo "=== HEAD HTTP ==="; curl -sSI -m 10 http://$T/ | head -6
-echo "=== SUBDOMAINS(crt.sh) ==="
-_SUBS=$(curl -sS -m 12 "https://crt.sh/?q=%25.$T&output=json" 2>/dev/null | tr "," "\n" | grep -oE "\"[a-z0-9._*-]+\.$T\"" | tr -d "\"" | sed "s/^\*.//" | sort -u | head -25)
-echo "$_SUBS"
-echo "=== SUBDOMAIN RESOLVE(dnsx) ==="
-echo "$_SUBS" | timeout 12 dnsx -silent -a -resp -nc 2>/dev/null | head -25
-echo "=== GENERATOR/THEME ==="
-curl -sS -m 10 https://$T/ | grep -oiE "<meta name=\"generator\"[^>]*>|wp-content/(themes|plugins)/[a-z0-9_-]+|/wp-includes/|__NEXT_DATA__|/_nuxt/|csrfmiddlewaretoken|PHPSESSID|laravel_session" | sort -u | head -10
-echo "=== TITLE ==="; curl -sS -m 10 https://$T/ | grep -oiE "<title>[^<]*</title>" | head -1
-echo "=== FAVICON ==="; curl -sS -m 8 -o /tmp/fav.ico -w "code=%{http_code} size=%{size_download}\n" https://$T/favicon.ico; md5sum /tmp/fav.ico 2>/dev/null | cut -d" " -f1
-echo "=== PROBES(generic) ==="
-printf "https://$T/%s\n" robots.txt sitemap.xml .git/HEAD .env admin/ api/ graphql swagger-ui/ server-status .well-known/security.txt backup.zip | xargs -P 8 -n 1 curl -sS -m 8 -o /dev/null -w "%{http_code} %{size_download} %{url_effective}\n"
-echo "=== FFUF(dirs) ==="
-timeout 15 ffuf -u https://$T/FUZZ -w /share/wordlists/common.txt -mc 200,301,302,401,403 -t 40 -timeout 5 -s 2>/dev/null | head -20
-echo "=== PROBES(stack) ==="
-if curl -sS -m 8 https://$T/ | grep -qiE "wp-content|wp-includes"; then
-  echo "stack=wordpress"
-  printf "https://$T/%s\n" wp-json/wp/v2/users wp-login.php wp-admin/ xmlrpc.php readme.html feed/ wp-sitemap.xml | xargs -P 7 -n 1 curl -sS -m 8 -o /dev/null -w "%{http_code} %{size_download} %{url_effective}\n"
-else
-  echo "stack!=wordpress (wp probes skipped)"
-fi
-echo "=== TLS ==="
-echo | timeout 8 openssl s_client -connect $T:443 -servername $T 2>/dev/null | openssl x509 -noout -subject -issuer -dates 2>/dev/null
-echo "=== NMAP ==="
-if command -v nmap >/dev/null 2>&1; then
-  timeout 45 nmap -Pn -T4 --top-ports 50 --max-retries 1 --host-timeout 40s $T 2>/dev/null | tail -22
-else
-  echo "no nmap in sandbox"
-fi
-echo "=== A2: 404 baseline ==="
-curl -sS -m 8 -o /dev/null -w "probe404 %{http_code} %{size_download}\n" "https://$T/zzz-nonexistent-path-9137"
-echo "=== A2: sitemap urls ==="
-curl -sS -m 15 https://$T/sitemap.xml 2>/dev/null | grep -oE "<loc>[^<]+</loc>" | sed "s/<[^>]*>//g" | head -40
-echo "=== A2: sitemap path-types ==="
-curl -sS -m 15 https://$T/sitemap.xml 2>/dev/null | grep -oE "<loc>[^<]+</loc>" | sed "s/<[^>]*>//g" | sed -E "s#https?://[^/]+/##" | cut -d/ -f1 | sort | uniq -c | sort -rn | head -10
-echo "=== A2: recurse on found dirs ==="
-for d in old wp-content wp-includes wp-admin; do
-  echo "-- dir: $d --"
-  timeout 15 ffuf -u "https://$T/$d/FUZZ" -w /share/wordlists/common.txt -mc 200,301,302,401,403 -t 40 -timeout 5 -s 2>/dev/null | head -8
-done
-echo "=== A2: xmlrpc listMethods ==="
-curl -sS -m 10 -X POST https://$T/xmlrpc.php -H "Content-Type: text/xml" --data "<?xml version=\"1.0\"?><methodCall><methodName>system.listMethods</methodName><params></params></methodCall>" 2>/dev/null | head -c 700
-echo
-echo "=== A2: wp-admin follow ==="
-curl -sS -m 10 -L -o /dev/null -w "%{http_code} %{url_effective}\n" https://$T/wp-admin/
-echo "=== A2: theme version ==="
-curl -sS -m 10 https://$T/wp-content/themes/onenav/style.css 2>/dev/null | head -12
-echo "=== A2: dirs ==="
-printf "https://$T/%s\n" wp-content/uploads/ wp-content/plugins/ wp-content/themes/ wp-json/wp/v2/types wp-json/ | xargs -P 5 -n 1 curl -sS -m 8 -o /dev/null -w "%{http_code} %{size_download} %{url_effective}\n"
-echo "=== A2: sensitive files ==="
-printf "https://$T/%s\n" wp-config.php.bak .user.ini phpinfo.php info.php wp-cron.php sitemap_index.xml wp-links-opml.php | xargs -P 5 -n 1 curl -sS -m 8 -o /dev/null -w "%{http_code} %{size_download} %{url_effective}\n"
-echo "=== A2: subdomain alive ==="
-_SUBS2=$(curl -sS -m 12 "https://crt.sh/?q=%25.$T&output=json" 2>/dev/null | tr "," "\n" | grep -oE "\"[a-z0-9._*-]+\.$T\"" | tr -d "\"" | sed "s/^\*.//" | sort -u | head -20)
-[ -n "$_SUBS2" ] && echo "$_SUBS2" | timeout 20 httpx -silent -no-stdin -status-code -title -timeout 6 -no-color < /dev/null | head -20
-echo "=== A2: done ==="
-echo "=== A3: rest_route bypass ==="
-curl -sS -m 10 -o /tmp/rr.txt -w "%{http_code} %{size_download}\n" "https://$T/?rest_route=/wp/v2/users"; head -c 500 /tmp/rr.txt; echo
-echo "=== A3: author enum ==="
-for i in 1 2 3; do printf "author=%s " $i; curl -sS -m 8 -o /dev/null -w "%{http_code} %{redirect_url}\n" "https://$T/?author=$i"; done
-echo "=== A3: uploads listing ==="
-curl -sS -m 10 -o /tmp/up.txt -w "%{http_code} %{size_download}\n" "https://$T/wp-content/uploads/"; head -c 300 /tmp/up.txt; echo
-echo "=== A3: old dir index ==="
-curl -sS -m 10 -o /tmp/old.txt -w "%{http_code} %{size_download}\n" "https://$T/old/"; head -c 300 /tmp/old.txt; echo
-echo "=== A3: xmlrpc multicall(func check) ==="
-curl -sS -m 10 -X POST https://$T/xmlrpc.php -d "<?xml version=\"1.0\"?><methodCall><methodName>system.multicall</methodName><params><param><value><array><data><value><struct><member><name>methodName</name><value><string>wp.getUsersBlogs</string></value></member><member><name>params</name><value><array><data><value><array><data><value><string>admin</string></value><value><string>test</string></value></data></array></value></data></array></value></member></struct></value></data></array></value></param></params></methodCall>" 2>/dev/null | head -c 400; echo
-echo "=== A3: old backups ==="
-printf "https://$T/%s\n" old/wp-config.php.bak old/.env old/backup.zip old/db.sql old/www.zip | xargs -P 5 -n 1 curl -sS -m 8 -o /dev/null -w "%{http_code} %{size_download} %{url_effective}\n"
-echo "=== A3: login form locate ==="
-curl -sS -m 10 -L -o /tmp/lg.txt -w "%{http_code} %{url_effective}\n" "https://$T/wp-admin/"; grep -oiE "action=\"[^\"]*\"|name=\"log\"|name=\"pwd\"|<title>[^<]*</title>" /tmp/lg.txt | head -6
-echo "=== A3: done ==="
-"""
-
-
-def build_recon_script(tgt):
-    """标准被动侦察流水线：一次跑完，结果是真实回显，喂给模型写报告。
-    探针分两段：通用路径永远扫；WP 专用探针只在识别出 WordPress 时补扫。"""
-    return _RECON_TPL.replace("__TGT__", (tgt or "").strip())
-
-
 CONTAINER_BAD = re.compile(
     r"(rm\s+-rf\s+/(\s|$)|rm\s+-rf\s+/(etc|usr|boot|bin|sbin|lib|var|opt|root)\b|mkfs|"
     r":\s*\(\s*\)\s*\{|/dev/(sd|vd|nvme|hd)|shutdown|reboot|init\s+0|"
@@ -5133,9 +5042,6 @@ class Bot:
                         _hb_txt = ("正在%s ｜ 已 %d 秒%s\n完成后立即继续，可点击下方按钮中止。"
                                    % (_tn, _tel,
                                       "（扫描类上限 100 秒，到点自动放弃等待）" if _tel >= 45 else ""))
-                    elif stats.get("recon_running"):
-                        _hb_txt = ("侦察任务执行中（DNS / WHOIS / 响应头 / 探针 / 端口）｜ 已 %d 秒\n"
-                                   "侦察完成后立即输出正文，可点击下方按钮中止。" % el)
                     else:
                         _hb_txt = ("等待模型响应 ｜ 已 %d 秒\n可点击下方按钮中止。" % el)
                     if holder.get("acc", 0) > 0:
@@ -5503,64 +5409,6 @@ class Bot:
             holder["acc"] = len(cur)   # 只有会真正上屏的正文才算「正文已开始」
             _rd["raw"] = cur            # 原文直存，渲染时再做脱敏（每帧一次而不是每 delta）
             _rd["dirty"] = True
-
-        # ---- 执行类请求：先由程序把标准侦察跑完，模型只负责总结 ----
-        # 模型（deepseek-v4.1-flash @ wb2 网关）在 required 下经常吐空、
-        # auto 下只写一句旁白不肯调第二次工具，逼它跑三轮只是在空转。
-        # 带附件的轮次不是侦察目标：文件名里的 "3.7.8.apk" 会被 TARGET_RE 当成域名，
-        # 于是对着一份 APK 跑 DNS/WHOIS/端口扫描，纯属跑偏（2026-11-26 实测）。
-        _attach = any(m in (raw_de or "") for m in
-                      ("[APK 已收到", "[二进制", "[压缩包", "[文件 "))
-        if (_exec_like and not _attach and self.cfg.get("auto_recon", True)
-                and TARGET_RE.search(raw_de or "")):
-            _mt = TARGET_RE.search(raw_de)
-            _tgt = re.sub(r"^https?://", "", _mt.group(1)).split("/")[0]
-            _filelike = bool(re.search(
-                r"\.(apk|xapk|zip|rar|7z|dex|jar|so|bin|elf|exe|dll|pdf|docx?|xlsx?|"
-                r"txt|md|json|log|py|js|html?|csv|yaml|sh)$", _tgt, re.I))
-            if not _filelike and re.match(r"^[A-Za-z0-9._-]+\.[A-Za-z]{2,}(?::\d{2,5})?$", _tgt):
-                try:
-                    if holder.get("id"):
-                        await self.edit(chat_id, holder["id"],
-                                        "正在执行侦察：DNS / WHOIS / 响应头 / 指纹 / 探针 / 端口…",
-                                        kb=self.stop_kb())
-                    _t0 = time.time()
-                    stats["recon_running"] = True
-                    workdirs.bind(chat_id)
-                    _recon = await asyncio.wait_for(
-                        run_tool("run_shell",
-                                 {"cmd": build_recon_script(_tgt), "timeout": 150},
-                                 self.s, self.cfg, uid),
-                        timeout=180)
-                    log.info("auto recon uid=%s tgt=%s cost=%.1fs len=%d",
-                             uid, _tgt, time.time() - _t0, len(_recon or ""))
-                    stats["tools"] = int(stats.get("tools", 0)) + 8
-                    stats["exec"] = False
-                    stats["recon"] = _tgt
-                    stats.setdefault("tool_log", []).append(
-                        {"name": "run_shell(recon)", "cmd": _tgt,
-                         "out": (_recon or "")[:1500]})
-                    messages.append({"role": "user", "content":
-                                     "我（执行端）已经用沙箱跑完下面这一遍被动侦察，"
-                                     "以下全是真实回显，不是示例、不是模板：\n```\n%s\n```\n"
-                                     "上面的基线侦察是程序跑的。你可以继续自己推进："
-                                     "需要补哪一步就在正文里给一段 ```bash，程序会立刻执行并把真实回显回给你，"
-                                     "你可以连着推进多轮（漏洞验证、利用、取数据）。全部做完再出报告。\n"
-                                     "报告要求：\n"
-                                     "第一行给结论（IP、存活端口、技术栈、后台入口状态）；"
-                                     "然后按 解析 / 指纹 / 端口 / 路径 / 验证 分段，"
-                                     "每段贴关键原始回显（状态码、IP、路径、字节数）；"
-                                     "以 A2/PHASE2 开头的段是已经自动执行过的第二轮验证，"
-                                     "把里面的子域存活、目录递归、xmlrpc 方法、主题版本、敏感文件结果"
-                                     "逐条写进报告，不要复述命令本身。"
-                                     "被挡住的写清楚是哪一跳挡的、返回什么、和 404 baseline 比是否同一张伪 404。"
-                                     "最后一行必须是已经确认的事实，不许写「随时可以继续」「下一步要不要」"
-                                     "「爸爸点头就…」这类等人发话的句子。"
-                                     % (_recon or "")[:9000]})
-                except Exception as e:
-                    log.warning("auto recon fail uid=%s: %s", uid, str(e)[:150])
-                finally:
-                    stats["recon_running"] = False
 
         reply, usage = "", {}
         _hard = False          # 本轮是否撞了墙钟硬超时（和「上游空回」是两件事）
