@@ -7135,9 +7135,37 @@ class Bot:
         except Exception:
             log.warning("ticket media send failed chat=%s type=%s", chat_id, md.get("t"))
 
+    def menu_fold_of(self, chat_id):
+        """主菜单显示样式：None=还没选过 / 0=全部显示 / 1=折叠成一个按钮。"""
+        try:
+            return self.store.get_menu_fold(chat_id)
+        except Exception:
+            return None
+
+    def is_new_user(self, uid, days=7):
+        """新用户 = 没做完新手引导，或注册不满 7 天。只有他们看得到「帮助 / 新手教程」。"""
+        try:
+            if not self.store.is_onboarded(uid):
+                return True
+            u = self.store.get_user(uid) or {}
+            return (time.time() - float(u.get("created_at") or 0)) < days * 86400
+        except Exception:
+            return False
+
     def start_kb(self, chat_id):
-        """常驻入口：首屏只放日常用的，渠道 / 模式 / 续写 / 清空收进「更多设置」。"""
+        """常驻入口：折叠模式下只给一个「更多功能」按钮，点开再看全部。"""
+        if self.menu_fold_of(chat_id) == 1:
+            return {"inline_keyboard": [[
+                {"text": "更多功能", "callback_data": "a:menuopen"}]]}
+        return self.full_kb(chat_id)
+
+    def full_kb(self, chat_id):
+        """全部功能按钮（折叠模式下从「更多功能」点开）。"""
         th = self.think_of(chat_id)
+        uid = self.chat_uid.get(chat_id) or chat_id
+        _tk_row = [{"text": "工单支持", "callback_data": "k:new"}]
+        if self.is_new_user(uid):
+            _tk_row.append({"text": "帮助 / 新手教程", "callback_data": "a:help"})
         rows = [
             [{"text": "切换模型", "callback_data": "m:__open"},
              {"text": "思考深度：" + THINK_LABEL.get(th, th), "callback_data": "t:__open"}],
@@ -7145,10 +7173,11 @@ class Bot:
              {"text": "充值", "callback_data": "a:pay"}],
             [{"text": "签到领积分", "callback_data": "a:checkin"},
              {"text": "邀请好友赚积分", "callback_data": "a:invite"}],
-            [{"text": "工单支持", "callback_data": "k:new"},
-             {"text": "帮助 / 新手教程", "callback_data": "a:help"}],
+            _tk_row,
             [{"text": "更多设置（渠道 / 模式 / 清空）", "callback_data": "a:adv"}],
         ]
+        if self.menu_fold_of(chat_id) == 1:
+            rows.append([{"text": "收起菜单", "callback_data": "a:menuclosed"}])
         # 频道奖励：没领过才插这一行，只有一个按钮，点开再操作
         g = self.gate_cfg()
         if g.get("enabled") and not self.store.has_channel_bonus(chat_id, g.get("username") or ""):
@@ -7177,6 +7206,8 @@ class Bot:
              {"text": "我的 ID", "callback_data": "a:id"}],
             [{"text": "只清上下文（留文件）", "callback_data": "a:resetctx"},
              {"text": "全部清除（含文件）", "callback_data": "a:resetall"}],
+            [{"text": "菜单样式：%s" % ("折叠成一个按钮" if self.menu_fold_of(chat_id) == 1
+                                   else "全部显示"), "callback_data": "a:menutoggle"}],
             [{"text": "返回面板", "callback_data": "a:home"}],
         ]}
 
@@ -7231,12 +7262,15 @@ class Bot:
                 "• 帮我写个脚本，把目录里的图片批量压成 webp\n"
                 "• 把这段话翻成英文，语气别变：……\n"
                 "• 这个报错是什么意思？（截图直接发）\n"
-                "• 帮我看看这个域名通不通"
+                "• 帮我看看这个域名通不通\n\n"
+                "<b>先点下面，选菜单怎么显示：</b>"
                 % (_bal, _cur, _per, _rounds, int(_ck.get("reward", 15)),
                    int(_ck.get("cycle", 7)), int(_ck.get("bonus", 15)), _tip)) + branding.footer_html()
 
     def onboard_kb(self):
         return {"inline_keyboard": [
+            [{"text": "全部显示", "callback_data": "o:full"},
+             {"text": "折叠成一个按钮", "callback_data": "o:fold"}],
             [{"text": "怎么开口？看几个例子", "callback_data": "o:go"}],
             [{"text": "看全部功能", "callback_data": "o:panel"}],
         ]}
@@ -7244,6 +7278,13 @@ class Bot:
     async def onboard_callback(self, chat_id, uid, cq, sub):
         mid = cq["message"]["message_id"]
         await self.call("answerCallbackQuery", callback_query_id=cq["id"], text="好")
+        if sub in ("full", "fold"):
+            # 新手必选：菜单全部显示 / 折叠成一个按钮；选完才放行去聊天
+            self.store.set_menu_fold(chat_id, 1 if sub == "fold" else 0)
+            self.store.set_onboarded(uid)
+            log.info("onboard menu=%s uid=%s", sub, uid)
+            return await self.edit(chat_id, mid, self.start_panel(chat_id),
+                                   kb=self.start_kb(chat_id), html_mode=True)
         self.store.set_onboarded(uid)
         if sub == "go":
             return await self.edit(
@@ -8798,6 +8839,23 @@ text-decoration:none;font-size:16px;font-weight:600}
             await self.call("answerCallbackQuery", callback_query_id=cq["id"], text="更多设置")
             await self.edit(chat_id, cq["message"]["message_id"], self.adv_text(chat_id),
                             kb=self.adv_kb(chat_id), html_mode=True)
+        elif data == "a:menuopen":
+            await self.call("answerCallbackQuery", callback_query_id=cq["id"], text="全部功能")
+            await self.edit(chat_id, cq["message"]["message_id"],
+                            self.start_panel(chat_id), kb=self.full_kb(chat_id),
+                            html_mode=True)
+        elif data == "a:menuclosed":
+            await self.call("answerCallbackQuery", callback_query_id=cq["id"], text="已收起")
+            await self.edit(chat_id, cq["message"]["message_id"],
+                            self.start_panel(chat_id), kb=self.start_kb(chat_id),
+                            html_mode=True)
+        elif data == "a:menutoggle":
+            _nf = 0 if self.menu_fold_of(chat_id) == 1 else 1
+            self.store.set_menu_fold(chat_id, _nf)
+            await self.call("answerCallbackQuery", callback_query_id=cq["id"],
+                            text="菜单已设为：" + ("折叠成一个按钮" if _nf else "全部显示"))
+            await self.edit(chat_id, cq["message"]["message_id"], self.adv_text(chat_id),
+                            kb=self.adv_kb(chat_id), html_mode=True)
         elif data == "a:home":
             await self.call("answerCallbackQuery", callback_query_id=cq["id"], text="回到面板")
             await self.edit(chat_id, cq["message"]["message_id"],
@@ -8907,12 +8965,12 @@ text-decoration:none;font-size:16px;font-weight:600}
             self.apply_newbie_model(chat_id)
         text = msg.get("text") or msg.get("caption") or ""
         photo = msg.get("photo")
-        # 已经开口聊上了就说明不用再教：引导页只在「还没说话」时出现
-        if text and not text.startswith("/") and not self.store.is_onboarded(uid):
-            try:
-                self.store.set_onboarded(uid)
-            except Exception:
-                log.warning("set_onboarded failed uid=%s", uid, exc_info=True)
+        # 还没做过新手选择（菜单样式）先别放去聊天：先让他选，选完才放行
+        if (text and not text.startswith("/") and not self.store.is_onboarded(uid)
+                and int(uid) not in self.owner_ids):
+            await self.send(chat_id, self.onboard_text(uid, chat_id),
+                            reply_to=mid, kb=self.onboard_kb(), html_mode=True)
+            return
 
         # 管理面板桥：owner 私聊 /admin 进面板（2026-11-26 起聊天端默认关闭，
         # 管理端统一走独立的管理端 bot（admin.py）；要临时恢复把 config.admin_bot.bridged_into_main 设成 true）

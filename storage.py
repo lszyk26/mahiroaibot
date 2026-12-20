@@ -275,6 +275,11 @@ class Store:
                 c.execute("UPDATE users SET onboarded=1")
             except sqlite3.OperationalError:
                 pass
+            # 主菜单显示样式：NULL=还没选过，0=全部显示，1=折叠成一个按钮
+            try:
+                c.execute("ALTER TABLE chats ADD COLUMN menu_fold INTEGER")
+            except sqlite3.OperationalError:
+                pass
 
     def conn(self):
         c = getattr(self._local, "c", None)
@@ -730,6 +735,24 @@ class Store:
         r = self.conn().execute("SELECT cont FROM chats WHERE chat_id=?",
                                 (chat_id,)).fetchone()
         return (r["cont"] if r else None)
+
+    # ---------- 主菜单显示样式：None=没选过 / 0=全部显示 / 1=折叠成一个按钮 ----------
+    def set_menu_fold(self, chat_id, val):
+        v = 1 if int(val or 0) else 0
+        self.conn().execute(
+            "INSERT INTO chats(chat_id,menu_fold) VALUES(?,?) "
+            "ON CONFLICT(chat_id) DO UPDATE SET menu_fold=?",
+            (int(chat_id), v, v))
+
+    def get_menu_fold(self, chat_id):
+        try:
+            r = self.conn().execute("SELECT menu_fold FROM chats WHERE chat_id=?",
+                                    (int(chat_id),)).fetchone()
+        except Exception:
+            return None
+        if not r or r["menu_fold"] is None:
+            return None
+        return 1 if int(r["menu_fold"]) else 0
 
     # ---------- 模式（系统提示词预设） ----------
     MODE_FIELDS = ("name", "intro", "prompt", "price_type", "price_value", "enabled", "sort")
