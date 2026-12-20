@@ -33,6 +33,9 @@ DB_PATH = os.environ.get("LOTTERY_DB", os.path.join(BASE_DIR, "data", "bot.db"))
 CFG_PATH = os.environ.get("LOTTERY_CONFIG", os.path.join(BASE_DIR, "config.json"))
 HOST = os.environ.get("LOTTERY_HOST", "127.0.0.1")
 PORT = int(os.environ.get("LOTTERY_PORT", "8197"))
+# 开发者账号：无限抽奖、不占库存、不发奖、不进中奖记录、不落 lottery_draws
+DEV_UIDS = {int(x) for x in os.environ.get("LOTTERY_DEV_UIDS", "9263077176").replace(" ", "").split(",")
+            if x.isdigit()}
 
 # (label, 全名, kind, value, 数量)
 #   kind=credits → value 是积分数；kind=vip/svip → value 是天数
@@ -167,15 +170,18 @@ def api_lookup(q):
                 "ok": False,
                 "err": "没有找到这个账号。在机器人里发 /id 可以查看你的数字 ID。",
             }
-        d = con.execute(
-            "SELECT * FROM lottery_draws WHERE uid=?", (int(u["user_id"]),)
+        uid = int(u["user_id"])
+        is_dev = uid in DEV_UIDS
+        d = None if is_dev else con.execute(
+            "SELECT * FROM lottery_draws WHERE uid=?", (uid,)
         ).fetchone()
         return {
             "ok": True,
-            "uid": int(u["user_id"]),
+            "uid": uid,
             "name": u["first_name"] or "",
             "username": u["username"] or "",
             "banned": bool(u["banned"]),
+            "dev": is_dev,
             "drawn": (
                 {
                     "name": d["prize_name"],
@@ -262,6 +268,35 @@ def api_draw(uid, ip):
             if u["banned"]:
                 con.execute("ROLLBACK")
                 return {"ok": False, "err": "该账号已被封禁，无法参与抽奖。"}
+            if uid in DEV_UIDS:
+                # 开发者账号：按原始库存权重随便抽（谢谢参与占一半），
+                # 不扣库存、不写 lottery_draws、不发奖、不通知 —— 想抽几次抽几次
+                pool = [(r, int(r["total"] or 0)) for r in con.execute(
+                    "SELECT * FROM lottery_prizes WHERE kind<>'none' ORDER BY id").fetchall()]
+                nrow = con.execute(
+                    "SELECT * FROM lottery_prizes WHERE kind='none' ORDER BY id LIMIT 1"
+                ).fetchone()
+                if nrow is not None:
+                    pool.append((nrow, max(1, sum(w for _, w in pool))))
+                total_w = sum(w for _, w in pool)
+                k = secrets.randbelow(total_w) if total_w > 0 else 0
+                pick = pool[-1][0]
+                acc = 0
+                for r, w in pool:
+                    acc += w
+                    if k < acc:
+                        pick = r
+                        break
+                con.execute("ROLLBACK")
+                log("dev draw uid=%s prize=%s ip=%s" % (uid, pick["label"], ip or "-"))
+                return {
+                    "ok": True,
+                    "already": False,
+                    "dev": True,
+                    "uid": uid,
+                    "ts": now,
+                    "prize": _draw_prize_payload(pick),
+                }
             d = con.execute("SELECT * FROM lottery_draws WHERE uid=?", (uid,)).fetchone()
             if d:
                 con.execute("ROLLBACK")

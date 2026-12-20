@@ -65,6 +65,7 @@ location ^~ /lottery/ {
 | `LOTTERY_CONFIG` | `../config.json` | 读 `bot_token` / `tg_api_base`（中奖私聊通知用，可留空不发） |
 | `LOTTERY_HOST` | `127.0.0.1` | 监听地址 |
 | `LOTTERY_PORT` | `8197` | 监听端口 |
+| `LOTTERY_DEV_UIDS` | `9263077176` | 开发者账号（逗号分隔）：无限抽奖、不占库存、不发奖、不进中奖记录 |
 
 ## 奖池
 
@@ -100,3 +101,6 @@ location ^~ /lottery/ {
   - 积分 → `users.credits`（先抵欠款，写 `credit_log`，`reason=lottery`）
   - VIP / SVIP → `vip_subs` 开通 30 天（`order_no = LOTTERY<draw_id>`）
 - 抽完会尝试用 bot 私聊通知中奖人（`bot_token` 为空则跳过）。
+- 开发者账号（`DEV_UIDS`）：每次抽奖按原始库存权重随机（谢谢参与占一半），
+  不扣库存、不写 `lottery_draws`、不发奖、不通知；看板不显示「已抽过」，
+  弹窗点「再抽一次」回到转盘，可无限抽。
