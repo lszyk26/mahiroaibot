@@ -269,6 +269,10 @@ async def h_auth(request):
         return _fail("尝试过于频繁，请稍后再试", 429, "rate")
     hits.append(now)
     _auth_hits[ip] = hits
+    if len(_auth_hits) > 4096:          # 防海量随机 IP 把内存撑大
+        for _k in [k for k, v in list(_auth_hits.items())
+                   if not v or now - v[-1] > 60]:
+            _auth_hits.pop(_k, None)
 
     try:
         body = await request.json()

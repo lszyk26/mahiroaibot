@@ -1832,8 +1832,6 @@ class Bot:
     TAIL_OPEN = ("、", "，", ",", "：", ":", "（", "(", "「", "『", "“", "\u201c",
                  "-", "*", "/", "—", "\u2014", "&")
 
-    END_MARK = "。！？!?~…）)」』”\"`】》>\n"
-
     END_MARK = "。！？!?~…）)」』”\"`】》>"
 
     def looks_complete(self, text):
@@ -2480,7 +2478,7 @@ class Bot:
         _hb = self.hb.pop(chat_id, None)
         if _hb and not _hb.done():
             _hb.cancel()
-        _pd = os.path.join(os.path.dirname(self.cfg.get("db") or "/opt/wbbot/data/bot.db"),
+        _pd = os.path.join(os.path.dirname(self.cfg.get("db") or "/opt/wbbot2/data/bot.db"),
                            "pending.json")
         try:
             if os.path.exists(_pd):
@@ -2996,7 +2994,7 @@ class Bot:
 
         if sub in ("all", "dump", "export", "pack"):
             text = hub.dump_all()
-            path = os.path.join(os.path.dirname(self.cfg.get("db") or "/opt/wbbot/data/bot.db"),
+            path = os.path.join(os.path.dirname(self.cfg.get("db") or "/opt/wbbot2/data/bot.db"),
                                 "prompts_all_%s.txt" % time.strftime("%Y%m%d-%H%M%S"))
             with open(path, "w", encoding="utf-8") as f:
                 f.write(text)
@@ -3291,7 +3289,7 @@ class Bot:
             log.warning("qrcode missing, fallback to link")
             return None
         try:
-            path = os.path.join(os.path.dirname(self.cfg.get("db") or "/opt/wbbot/data/bot.db"),
+            path = os.path.join(os.path.dirname(self.cfg.get("db") or "/opt/wbbot2/data/bot.db"),
                                 "qrcode_%d.png" % uid)
             img = qrcode.make(self.invite.link(code))
             img.save(path)
@@ -5062,7 +5060,7 @@ class Bot:
                                             kb=self.stop_kb()), "last": time.time(),
                       "sid": None, "acc": 0}
         self.holders[chat_id] = holder["id"]
-        _pend = os.path.join(os.path.dirname(self.cfg.get("db") or "/opt/wbbot/data/bot.db"),
+        _pend = os.path.join(os.path.dirname(self.cfg.get("db") or "/opt/wbbot2/data/bot.db"),
                              "pending.json")
 
         def _clear_pending():
@@ -6446,7 +6444,7 @@ class Bot:
             log.info("stop cancels heartbeat chat=%s", chat_id)
         hid = self.holders.pop(chat_id, None)
         sid = self.sid.pop(chat_id, None)
-        _pd = os.path.join(os.path.dirname(self.cfg.get("db") or "/opt/wbbot/data/bot.db"),
+        _pd = os.path.join(os.path.dirname(self.cfg.get("db") or "/opt/wbbot2/data/bot.db"),
                            "pending.json")
         try:
             os.remove(_pd)
@@ -8593,7 +8591,7 @@ text-decoration:none;font-size:16px;font-weight:600}
                       ".ipynb", ".patch", ".diff")
 
     def _task_dir(self):
-        d = os.path.join(os.path.dirname(self.cfg.get("db") or "/opt/wbbot/data/bot.db"),
+        d = os.path.join(os.path.dirname(self.cfg.get("db") or "/opt/wbbot2/data/bot.db"),
                          "tasks")
         os.makedirs(d, exist_ok=True)
         return d
@@ -9632,7 +9630,7 @@ text-decoration:none;font-size:16px;font-weight:600}
         await self.sync_commands()
         # 上次进程被重启砍断的那一轮，补一条交代，别让消息永远停在「思考中」
         try:
-            _pd = os.path.join(os.path.dirname(self.cfg.get("db") or "/opt/wbbot/data/bot.db"),
+            _pd = os.path.join(os.path.dirname(self.cfg.get("db") or "/opt/wbbot2/data/bot.db"),
                                "pending.json")
             if os.path.exists(_pd):
                 _pj = json.load(open(_pd))

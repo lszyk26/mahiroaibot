@@ -635,8 +635,11 @@ def shell_allowed(cfg, uid):
             continue
     return False
 
-def _url_blocked(url):
-    """SSRF guard: only public http(s) URLs; block loopback / private / link-local / reserved."""
+async def _url_blocked(url):
+    """SSRF guard: only public http(s) URLs; block loopback / private / link-local / reserved.
+
+    用 loop.getaddrinfo 异步解析：同步 socket.getaddrinfo 会卡住事件循环。
+    """
     try:
         u = urllib.parse.urlsplit(str(url or ""))
     except Exception:
@@ -649,8 +652,10 @@ def _url_blocked(url):
     if host == "localhost" or host.endswith((".localhost", ".local", ".internal")):
         return "禁止访问本机 / 内网地址"
     try:
-        infos = socket.getaddrinfo(host, u.port or (443 if u.scheme == "https" else 80),
-                                   proto=socket.IPPROTO_TCP)
+        _loop = asyncio.get_running_loop()
+        infos = await asyncio.wait_for(
+            _loop.getaddrinfo(host, u.port or (443 if u.scheme == "https" else 80),
+                              proto=socket.IPPROTO_TCP), timeout=8)
     except Exception:
         return "域名解析失败"
     for info in infos:
@@ -721,7 +726,7 @@ async def run_tool(name, args, session, cfg, uid):
             ctype = ""
             charset = None
             for _hop in range(4):
-                why = _url_blocked(url)
+                why = await _url_blocked(url)
                 if why:
                     return "已拦截 fetch_url：%s" % why
                 async with session.get(url, headers={"User-Agent": UA},
