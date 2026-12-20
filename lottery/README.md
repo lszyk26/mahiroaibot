@@ -78,8 +78,13 @@ location ^~ /lottery/ {
 | 真寻AI机器人 10000 积分 | 2 |
 | 真寻AI机器人 VIP 一个月 | 2 |
 | 真寻AI机器人 SVIP 一个月 | 1 |
+| 谢谢参与 | 不限量 |
 
 剩余数量在 `lottery_prizes.left`，直接改表即可调整库存。
+
+「谢谢参与」在 `lottery_prizes` 里是 `kind='none'` 的一行（total/left 为 0），
+抽奖时它的权重 = 当前剩余奖品总数 → 中奖 / 落空约 1:1，奖品抽完后必为谢谢参与。
+想改中奖率就改 `server.py` 里 `secrets.randbelow(total_left * 2) >= total_left` 那一行。
 
 ## 接口
 

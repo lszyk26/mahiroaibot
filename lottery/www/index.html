@@ -192,6 +192,7 @@ input::placeholder{color:#6b7198}
     <ul class="rules">
       <li>每个机器人账号只能抽 1 次，确认 ID 后开转。</li>
       <li>奖品共 28 份，先到先得，抽完即止。</li>
+      <li>转盘还有「谢谢参与」扇区，抽到就没有奖品，也算用掉本次机会。</li>
       <li>中奖后自动发放：积分直接到账，VIP / SVIP 自动开通 30 天。</li>
       <li>发送 <code>/quota</code> 查看积分，发送 <code>/vip</code> 查看会员。</li>
     </ul>
@@ -207,8 +208,8 @@ input::placeholder{color:#6b7198}
 
 <div class="modal" id="modal" hidden>
   <div class="mcard">
-    <div class="mico">🎉</div>
-    <div class="msub">恭 喜 中 奖</div>
+    <div class="mico" id="mIco">🎉</div>
+    <div class="msub" id="mSub">恭 喜 中 奖</div>
     <div class="mprize" id="mPrize"></div>
     <div class="mextra" id="mExtra"></div>
     <button class="btn primary block" id="mClose" type="button">太棒了</button>
@@ -226,7 +227,8 @@ input::placeholder{color:#6b7198}
     ['#27d59e', '#04382a'],
     ['#ff9f43', '#442200'],
     ['#4cc3ff', '#00344e'],
-    ['#b388ff', '#26005a']
+    ['#b388ff', '#26005a'],
+    ['#5a6386', '#f2f4ff']
   ];
   var S = { info: null, user: null, rot: 0, spinning: false, drawn: false, lastPrize: null };
 
@@ -255,6 +257,7 @@ input::placeholder{color:#6b7198}
     var pl = $('#plist');
     pl.innerHTML = '';
     inf.prizes.forEach(function (p, i) {
+      if (p.kind === 'none') return;
       var row = document.createElement('div');
       row.className = 'prow' + (p.left <= 0 ? ' gone' : '');
       var dot = document.createElement('span');
@@ -339,6 +342,7 @@ input::placeholder{color:#6b7198}
       if (p.kind === 'credits') { line1 = String(p.value); line2 = '积分'; }
       else if (p.kind === 'vip') { line1 = 'VIP'; line2 = '月卡'; }
       else if (p.kind === 'svip') { line1 = 'SVIP'; line2 = '月卡'; }
+      else if (p.kind === 'none') { line1 = '谢谢'; line2 = '参与'; }
       ctx.fillStyle = PALETTE[j % PALETTE.length][1];
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -485,13 +489,24 @@ input::placeholder{color:#6b7198}
 
   function showWin(r) {
     S.lastPrize = r.prize;
-    $('#mPrize').textContent = r.prize.name;
-    var extra = '';
-    if (r.prize.kind === 'credits') extra = '积分已到账，当前余额 ' + r.balance + ' 分。';
-    else if (r.vip_until) extra = '会员已自动开通，有效期至 ' + r.vip_until + '。';
-    $('#mExtra').textContent = extra;
+    if (r.prize.kind === 'none') {
+      $('#mIco').textContent = '🍀';
+      $('#mSub').textContent = '未 中 奖';
+      $('#mPrize').textContent = '谢谢参与';
+      $('#mExtra').textContent = '这次和奖品擦肩而过，感谢参与～';
+      $('#mClose').textContent = '好的';
+    } else {
+      $('#mIco').textContent = '🎉';
+      $('#mSub').textContent = '恭 喜 中 奖';
+      $('#mPrize').textContent = r.prize.name;
+      var extra = '';
+      if (r.prize.kind === 'credits') extra = '积分已到账，当前余额 ' + r.balance + ' 分。';
+      else if (r.vip_until) extra = '会员已自动开通，有效期至 ' + r.vip_until + '。';
+      $('#mExtra').textContent = extra;
+      $('#mClose').textContent = '太棒了';
+    }
     $('#modal').hidden = false;
-    confetti();
+    if (r.prize.kind !== 'none') confetti();
   }
 
   function refreshInfo() {

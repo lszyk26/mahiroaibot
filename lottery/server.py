@@ -43,6 +43,7 @@ PRIZE_DEFS = [
     ("10000积分", "真寻AI机器人 10000 积分", "credits", 10000, 2),
     ("VIP月卡", "真寻AI机器人 VIP 一个月", "vip", 30, 2),
     ("SVIP月卡", "真寻AI机器人 SVIP 一个月", "svip", 30, 1),
+    ("谢谢参与", "谢谢参与", "none", 0, 0),
 ]
 
 SCHEMA = """
@@ -99,6 +100,12 @@ def init_db():
                     (label, name, kind, value, total, total),
                 )
             log("seeded %d prize types" % len(PRIZE_DEFS))
+        if not con.execute("SELECT 1 FROM lottery_prizes WHERE kind='none'").fetchone():
+            con.execute(
+                "INSERT INTO lottery_prizes(label,name,kind,value,total,left) "
+                "VALUES('谢谢参与','谢谢参与','none',0,0,0)"
+            )
+            log("added none prize")
     finally:
         con.close()
 
@@ -113,6 +120,8 @@ def api_info():
         rows = con.execute(
             "SELECT d.prize_label, d.ts, u.first_name, u.username "
             "FROM lottery_draws d LEFT JOIN users u ON u.user_id=d.uid "
+            "LEFT JOIN lottery_prizes p ON p.id=d.prize_id "
+            "WHERE COALESCE(p.kind,'') <> 'none' "
             "ORDER BY d.id DESC LIMIT 12"
         ).fetchall()
         recent = []
@@ -267,14 +276,37 @@ def api_draw(uid, ip):
                         "label": d["prize_label"],
                     },
                 }
-            rows = con.execute("SELECT * FROM lottery_prizes WHERE left>0 ORDER BY id").fetchall()
+            rows = con.execute(
+                "SELECT * FROM lottery_prizes WHERE left>0 AND kind<>'none' ORDER BY id"
+            ).fetchall()
             total_left = sum(int(r["left"]) for r in rows)
-            if total_left <= 0:
-                con.execute("ROLLBACK")
-                return {"ok": False, "err": "奖品已经抽完啦，下次早点来～"}
+            none_row = con.execute(
+                "SELECT * FROM lottery_prizes WHERE kind='none' ORDER BY id LIMIT 1"
+            ).fetchone()
+            # 「谢谢参与」权重 = 剩余奖品总数 → 中奖 / 落空 各占一半；奖品抽完后就全是谢谢参与
+            pick = None
+            if total_left <= 0 or none_row is None or secrets.randbelow(total_left * 2) >= total_left:
+                nrow = none_row
+                nid = int(nrow["id"]) if nrow else 0
+                nname = nrow["name"] if nrow else "谢谢参与"
+                nlabel = nrow["label"] if nrow else "谢谢参与"
+                cur = con.execute(
+                    "INSERT INTO lottery_draws(uid,prize_id,prize_name,prize_label,ts,ip) "
+                    "VALUES(?,?,?,?,?,?)",
+                    (uid, nid, nname, nlabel, now, ip or ""),
+                )
+                con.execute("COMMIT")
+                log("draw uid=%s prize=%s ip=%s" % (uid, nlabel, ip or "-"))
+                return {
+                    "ok": True,
+                    "already": False,
+                    "uid": uid,
+                    "prize": {"id": nid, "name": nname, "label": nlabel,
+                              "kind": "none", "value": 0},
+                    "ts": now,
+                }
             k = secrets.randbelow(total_left)
             acc = 0
-            pick = None
             for r in rows:
                 acc += int(r["left"])
                 if k < acc:
