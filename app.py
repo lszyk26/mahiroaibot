@@ -876,6 +876,15 @@ def rich_md(text: str) -> str:
     return _RICH_FENCE.sub(_btn, text or "")
 
 
+_PRE_SPLIT = re.compile(r"(<pre>.*?</pre>)", re.S)
+
+
+def rich_html_nl(text: str) -> str:
+    """Rich HTML 会把换行当空格吞掉（普通 HTML 模式不会）：正文换行要换成 <br>。"""
+    parts = _PRE_SPLIT.split(text or "")
+    return "".join(p if i % 2 else p.replace("\n", "<br>") for i, p in enumerate(parts))
+
+
 def kb_to_rich_html(kb) -> str:
     """inline_keyboard → Rich Message 的 <tg-button-row> 按钮（带美化样式）。
 
@@ -900,7 +909,8 @@ def kb_to_rich_html(kb) -> str:
                 style = "success"
             elif label.startswith("返回") or label in ("取消", "再看看"):
                 style = "link"
-            elif any(k in label for k in ("清除", "清空", "删除", "重置", "注销", "强行停止")):
+            elif ("更多设置" not in label
+                  and any(k in label for k in ("清除", "清空", "删除", "重置", "注销", "强行停止"))):
                 style = "danger"
             _st = (' style="%s"' % style) if style else ""
             _tx = _rich_attr(label)
@@ -915,6 +925,9 @@ def kb_to_rich_html(kb) -> str:
                              % (_st, _rich_attr(str(b["callback_data"])), _tx))
         if cells:
             out.append('<tg-button-row align="left">%s</tg-button-row>' % "".join(cells))
+    if out:
+        # 末尾留一行小字：不然最后一块是按钮行，时间戳只能另起一行，气泡底部空一大块
+        out.append('<footer>点按钮即可操作</footer>')
     return "\n".join(out)
 
 
@@ -1717,7 +1730,7 @@ class Bot:
             _rh = kb_to_rich_html(kb)
             if _rh:
                 _rp = {"chat_id": chat_id,
-                       "rich_message": {"html": sanitize_tg_html(text) + "\n" + _rh}}
+                       "rich_message": {"html": rich_html_nl(sanitize_tg_html(text)) + "\n" + _rh}}
                 if reply_to:
                     _rp["reply_parameters"] = {"message_id": reply_to,
                                                 "allow_sending_without_reply": True}
@@ -1842,7 +1855,7 @@ class Bot:
             _rh = kb_to_rich_html(kb)
             if _rh:
                 _rp = {"chat_id": chat_id, "message_id": msg_id,
-                       "rich_message": {"html": sanitize_tg_html(text) + "\n" + _rh},
+                       "rich_message": {"html": rich_html_nl(sanitize_tg_html(text)) + "\n" + _rh},
                        "reply_markup": {"inline_keyboard": []}}
                 _st, _res = await self.call_ex("editMessageText", _timeout=_timeout,
                                                _retry=_retry, **_rp)
