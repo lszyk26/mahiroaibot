@@ -1497,6 +1497,7 @@ class Bot:
         self.owner_ids = set(cfg.get("owner_ids", []))
         self.tickets = Tickets(self.store)
         self.tk_state = {}   # chat_id -> {"stage":collect|reply, "tag", "body":[], "media":[], "tid"}
+        self.coupon_wait = {}   # chat_id -> ts：等用户发优惠券码
         self._llm = None         # WB 渠道（自建网关）
         self._llm_cache = {}     # 渠道 key -> LLM 实例
         self.chat_uid = {}       # chat_id -> uid（分组限额、模型过滤要用）
@@ -4888,6 +4889,15 @@ class Bot:
     def vip_plan(self, pid):
         return (self.vip_plans() or {}).get(pid or "") or {}
 
+    def vip_coupons(self):
+        v = self.cfg.get("vip") or {}
+        return v.get("coupons") or {}
+
+    def vip_coupon(self, code):
+        code = (code or "").strip().upper()
+        c = (self.vip_coupons() or {}).get(code)
+        return c if isinstance(c, dict) else None
+
     def vip_sub(self, uid):
         """当前生效的会员订阅（未过期、套餐还在配置里）→ dict 或 None。"""
         sub = self.store.vip_sub(uid)
@@ -5026,8 +5036,9 @@ class Bot:
                 row = []
         if row:
             rows.append(row)
-        rows.append([{"text": "套餐详情", "callback_data": "v:help"},
-                     {"text": "返回", "callback_data": "a:home"}])
+        rows.append([{"text": "优惠券", "callback_data": "v:coupon"},
+                     {"text": "套餐详情", "callback_data": "v:help"}])
+        rows.append([{"text": "返回", "callback_data": "a:home"}])
         return {"inline_keyboard": rows}
 
     def has_balance(self, uid, need=1):
@@ -7006,6 +7017,19 @@ class Bot:
         money = float(p.get("price") or 0)
         if money <= 0:
             return await self.send(chat_id, "这个套餐还没定价。")
+        _orig_money = money
+        coupon, _off = "", 0.0
+        _hold = self.store.vip_coupon_hold_get(uid)
+        if _hold:
+            _c = self.vip_coupon(_hold.get("code"))
+            if _c and not self.store.vip_coupon_used(_hold["code"], uid):
+                # 连续包月不得用券；其它套餐自动打折
+                if not p.get("auto_renew"):
+                    coupon = _hold["code"].strip().upper()
+                    _off = float(_c.get("percent") or 10)
+                    money = round(money * (100 - _off) / 100.0, 2)
+            else:
+                self.store.vip_coupon_hold_clear(uid)
         ok, res, order_no, ptype, real_money = await pay.create_order(
             self.s, self.cfg, uid, money, 0)
         if not ok:
@@ -7014,20 +7038,26 @@ class Bot:
             return
         self.store.add_order(order_no, uid, 0, money, ptype, plan=pid,
                              days=int(p.get("days") or 30),
-                             auto_renew=1 if p.get("auto_renew") else 0)
-        log.info("vip order created %s uid=%s plan=%s money=%s type=%s",
-                 order_no, uid, pid, money, ptype)
+                             auto_renew=1 if p.get("auto_renew") else 0,
+                             coupon=coupon)
+        log.info("vip order created %s uid=%s plan=%s money=%s type=%s coupon=%s",
+                 order_no, uid, pid, money, ptype, coupon or "-")
+        _cp_line = ""
+        if coupon:
+            _cp_line = "\n优惠券 <code>%s</code> 已抵扣 %g%%（原价 ¥%g → ¥%g）" % (
+                coupon, _off, _orig_money, money)
         kb = {"inline_keyboard": [[{"text": "立即支付 %g 元 ｜ %s"
                                            % (money, self.pay_method_name(ptype)),
                                            "url": res}]]}
         await self.send(chat_id,
                         "会员订单 <code>%s</code> 已创建\n"
                         "套餐：<b>%s</b> ｜ 金额：<b>%g</b> 元 ｜ 方式：<b>%s</b>\n"
-                        "付完自动开通；订单 %d 分钟内有效。"
+                        "付完自动开通；订单 %d 分钟内有效。%s"
                         % (order_no, p.get("name") or pid, money,
                            self.pay_method_name(ptype),
-                           max(1, int(self.cfg["epay"].get("poll_timeout", 240)) // 60)),
-                        kb=kb)
+                           max(1, int(self.cfg["epay"].get("poll_timeout", 240)) // 60),
+                           _cp_line),
+                        kb=kb, html_mode=True)
         asyncio.create_task(self.poll_order(order_no, 0, money))
 
     async def vip_paid_notice(self, order):
@@ -7041,8 +7071,12 @@ class Bot:
                             % (order.get("out_trade_no") or ""), html_mode=True)
             return
         exp = time.strftime("%Y-%m-%d %H:%M", time.localtime(sub["expires_at"]))
-        log.info("vip paid order=%s uid=%s plan=%s expires=%s",
-                 order.get("out_trade_no"), uid, pid, exp)
+        _cp = order.get("coupon") or ""
+        if _cp:
+            self.store.vip_coupon_mark(_cp, uid, order.get("out_trade_no") or "")
+            self.store.vip_coupon_hold_clear(uid)
+        log.info("vip paid order=%s uid=%s plan=%s expires=%s coupon=%s",
+                 order.get("out_trade_no"), uid, pid, exp, _cp or "-")
         await self.send(uid,
                         "会员已开通：<b>%s</b>\n到期：<b>%s</b>\n%s\n订单 <code>%s</code>"
                         % (p.get("name") or pid, exp, self.vip_usage_line(uid),
@@ -9414,6 +9448,24 @@ text-decoration:none;font-size:16px;font-weight:600}
                             % (uid, chat_id), html_mode=True,
                             kb={"inline_keyboard": [[{"text": "返回", "callback_data": "a:adv"}]]})
 
+    async def vip_coupon_redeem(self, chat_id, uid, code, mid=None):
+        """核销券码：校验存在 + 本人没用过 → 绑定到名下，下单非连续包月时自动 9 折。"""
+        code = (code or "").strip().upper()
+        c = self.vip_coupon(code)
+        if not c:
+            await self.send(chat_id, "优惠券不存在或已失效。", reply_to=mid)
+            return
+        if self.store.vip_coupon_used(code, uid):
+            await self.send(chat_id, "这张优惠券你已经用过一次了（每个用户限用一次）。",
+                            reply_to=mid)
+            return
+        self.store.vip_coupon_hold_set(uid, code)
+        _pct = float(c.get("percent") or 10)
+        await self.send(chat_id,
+                        "优惠券已绑定：<b>%g 折</b>（省 %g%%）。\n"
+                        "买 VIP 月卡 / 年卡时自动抵扣；连续包月不可用。\n点 /vip 去下单。"
+                        % ((100 - _pct) / 10.0, _pct), reply_to=mid, html_mode=True)
+
     async def vip_sweep(self):
         """连续包月到期处理：到期提醒 → 24h 不续 → 违约冻结 → 冻结到期自动解冻。"""
         v = self.cfg.get("vip") or {}
@@ -9458,6 +9510,14 @@ text-decoration:none;font-size:16px;font-weight:600}
         if sub in ("", "__open"):
             return await self.edit(chat_id, mid0, self.vip_panel_text(uid),
                                    kb=self.vip_kb(uid), html_mode=True)
+        if sub == "coupon":
+            self.coupon_wait[chat_id] = time.time()
+            _codes = list(self.vip_coupons().keys())
+            return await self.send(chat_id,
+                                   "把优惠券码直接发给我（发文字）。\n%s\n"
+                                   "每个用户限用一次；连续包月不可用。"
+                                   % ("可用券码：<code>%s</code>" % _codes[0] if _codes else "当前没有可用券。"),
+                                   reply_to=mid0, html_mode=True)
         if sub in ("help", "detail"):
             return await self.edit(chat_id, mid0, self.vip_detail_text(),
                                    kb={"inline_keyboard": [
@@ -9471,8 +9531,10 @@ text-decoration:none;font-size:16px;font-weight:600}
             return await self.vip_make_payment(chat_id, uid, pid)
 
     async def cmd_vip(self, chat_id, uid, arg, mid):
-        """/vip 会员面板；owner 可手动开通：/vip grant <uid> <plan> [days] ｜ /vip off <uid>"""
+        """/vip 会员面板；订单券：/vip coupon <券码>；owner：/vip grant <uid> <plan> [days] ｜ /vip off <uid>"""
         args = (arg or "").split()
+        if len(args) >= 2 and args[0].lower() in ("coupon", "券", "优惠券"):
+            return await self.vip_coupon_redeem(chat_id, uid, args[1], mid)
         if args and int(uid) in self.owner_ids:
             try:
                 if args[0] == "grant" and len(args) >= 3:
@@ -9574,6 +9636,11 @@ text-decoration:none;font-size:16px;font-weight:600}
             _done = await self.tk_feed(chat_id, uid, mid, msg, text, photo)
             if _done:
                 return
+
+        # ---- 优惠券输入态：下一条文字当券码 ----
+        if chat_id in self.coupon_wait and text and not text.startswith("/"):
+            self.coupon_wait.pop(chat_id, None)
+            return await self.vip_coupon_redeem(chat_id, uid, text, mid)
 
         _btn = (text or "").strip()
         if _btn in ("续写开关", "自动续写"):

@@ -212,6 +212,19 @@ CREATE TABLE IF NOT EXISTS vip_usage(
   cost    REAL NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_vip_usage_uid ON vip_usage(user_id, ts);
+CREATE TABLE IF NOT EXISTS vip_coupon_use(
+  id       INTEGER PRIMARY KEY AUTOINCREMENT,
+  code     TEXT NOT NULL,
+  user_id  INTEGER NOT NULL,
+  order_no TEXT DEFAULT '',
+  ts       INTEGER NOT NULL,
+  UNIQUE(code, user_id)
+);
+CREATE TABLE IF NOT EXISTS vip_coupon_hold(
+  user_id INTEGER PRIMARY KEY,
+  code    TEXT NOT NULL,
+  ts      INTEGER NOT NULL
+);
 """
 
 
@@ -313,6 +326,10 @@ class Store:
                     c.execute("ALTER TABLE vip_subs ADD COLUMN %s %s" % (_col, _typ))
                 except sqlite3.OperationalError:
                     pass
+            try:
+                c.execute("ALTER TABLE orders ADD COLUMN coupon TEXT DEFAULT ''")
+            except sqlite3.OperationalError:
+                pass
 
     def conn(self):
         c = getattr(self._local, "c", None)
@@ -1048,12 +1065,12 @@ class Store:
                 raise
 
     def add_order(self, out_trade_no, uid, credits, money, pay_type="alipay",
-                  plan="", days=0, auto_renew=0):
+                  plan="", days=0, auto_renew=0, coupon=""):
         self.conn().execute(
             "INSERT INTO orders(out_trade_no,uid,credits,money,pay_type,created_at,"
-            "plan,days,auto_renew) VALUES(?,?,?,?,?,?,?,?,?)",
+            "plan,days,auto_renew,coupon) VALUES(?,?,?,?,?,?,?,?,?,?)",
             (out_trade_no, uid, credits, money, pay_type, int(time.time()),
-             plan or "", int(days or 0), int(auto_renew or 0)))
+             plan or "", int(days or 0), int(auto_renew or 0), coupon or ""))
 
     def get_order(self, out_trade_no):
         r = self.conn().execute("SELECT * FROM orders WHERE out_trade_no=?", (out_trade_no,)).fetchone()
@@ -1146,6 +1163,39 @@ class Store:
             c = self.conn()
             c.execute("UPDATE vip_subs SET status='cancelled' WHERE user_id=? "
                       "AND status='active'", (int(uid),))
+            c.commit()
+
+    # ---------- VIP 优惠券 ----------
+    def vip_coupon_used(self, code, uid):
+        r = self.conn().execute("SELECT 1 FROM vip_coupon_use WHERE code=? AND user_id=?",
+                                (str(code), int(uid))).fetchone()
+        return bool(r)
+
+    def vip_coupon_mark(self, code, uid, order_no=""):
+        with self._lock:
+            c = self.conn()
+            c.execute("INSERT OR IGNORE INTO vip_coupon_use(code,user_id,order_no,ts) "
+                      "VALUES(?,?,?,?)",
+                      (str(code), int(uid), order_no or "", int(time.time())))
+            c.commit()
+
+    def vip_coupon_hold_get(self, uid):
+        r = self.conn().execute("SELECT * FROM vip_coupon_hold WHERE user_id=?",
+                                (int(uid),)).fetchone()
+        return dict(r) if r else None
+
+    def vip_coupon_hold_set(self, uid, code):
+        with self._lock:
+            c = self.conn()
+            c.execute("INSERT INTO vip_coupon_hold(user_id,code,ts) VALUES(?,?,?) "
+                      "ON CONFLICT(user_id) DO UPDATE SET code=excluded.code, ts=excluded.ts",
+                      (int(uid), str(code), int(time.time())))
+            c.commit()
+
+    def vip_coupon_hold_clear(self, uid):
+        with self._lock:
+            c = self.conn()
+            c.execute("DELETE FROM vip_coupon_hold WHERE user_id=?", (int(uid),))
             c.commit()
 
     def vip_block(self, uid, now=None):

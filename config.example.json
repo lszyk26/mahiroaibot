@@ -213,6 +213,12 @@
         },
         "orig_price": 598.8
       }
+    },
+    "coupons": {
+      "VIP9ZHE": {
+        "percent": 10,
+        "note": "VIP 9 折券"
+      }
     }
   }
 }
