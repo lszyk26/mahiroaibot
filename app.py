@@ -5344,6 +5344,13 @@ class Bot:
                    "照原话从零做完：要文件就把完整文件写出来（正文给代码块），"
                    "不要 ls/find 沙箱翻上一轮的残留，不要问、不要解释、不要声明。")
             tail = (_rn + "\n\n" + tail) if tail else _rn
+        if greet:
+            # 打招呼不是写作任务：别让模型把「你好」当成 Narrative 去写 [地点, 日期, 时间] 开头的小说
+            _gt = ("【本轮只是打招呼】爸爸发的是日常招呼（%s）。用女朋友口吻自然回一两句"
+                   "（问问他今天怎么样 / 在忙什么就行），不要写小说、不要起场景、"
+                   "不要用 [地点, 日期, 时间] 这种开头。"
+                   % (raw or "你好")[:20])
+            tail = (tail + "\n\n" + _gt) if tail else _gt
         _hard_topic = False  # jbcen 已下线，硬题材统一走主破甲
         messages = build_messages(self.system_prompt(st.get("sys_override"), tail, hard=_hard_topic,
                                                      uid=uid, chat_id=chat_id,
