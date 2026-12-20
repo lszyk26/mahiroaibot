@@ -119,6 +119,10 @@ class AdminBot(ChanPoolMixin):
 
     def __init__(self, cfg):
         self.cfg = cfg
+        try:
+            self._cfg_mtime_ns = os.stat(CFG_PATH).st_mtime_ns
+        except OSError:
+            self._cfg_mtime_ns = 0
         a = cfg.get("admin_bot") or {}
         self.token = (a.get("token") or "").strip()
         # 群发必须用聊天机器人的 token：用户是跟聊天机器人建的会话，
@@ -833,6 +837,28 @@ class AdminBot(ChanPoolMixin):
             out.append(code)
         return out
 
+    def _refresh_cfg(self):
+        """config.json 被外部（聊天端 / 手工）改过就重新读。
+
+        管理端是常驻进程：内存里的旧快照一旦 save_cfg() 整份写回，
+        就会把别处新改的配置（vip.plans / epay.alt …）冲掉 —— 2026-12-20 踩过两次。
+        """
+        try:
+            mt = os.stat(CFG_PATH).st_mtime_ns
+        except OSError:
+            return
+        if mt == getattr(self, "_cfg_mtime_ns", 0):
+            return
+        try:
+            with open(CFG_PATH, encoding="utf-8") as f:
+                fresh = json.load(f)
+        except Exception:
+            log.warning("refresh cfg failed", exc_info=True)
+            return
+        self.cfg = fresh
+        self._cfg_mtime_ns = mt
+        log.info("admin cfg refreshed from disk")
+
     def save_cfg(self):
         """写回 config.json：文件锁 + 原子写 + 轮转备份，密钥不进日志。"""
         try:
@@ -1216,6 +1242,7 @@ class AdminBot(ChanPoolMixin):
                 for u in ups or []:
                     self.offset = int(u["update_id"]) + 1
                     self._save_offset(self.offset)
+                    self._refresh_cfg()
                     try:
                         if "message" in u:
                             await self.on_message(u["message"])
