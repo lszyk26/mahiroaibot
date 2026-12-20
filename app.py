@@ -4966,6 +4966,43 @@ class Bot:
         lines.append("连续包月：到期 24 小时内未续费 → 违约冻结账号 7 天，续费立即解冻。")
         return "\n".join(lines)
 
+    def vip_detail_text(self):
+        """每个套餐的详细说明（限额 / 折算 / 连续包月条款 / 年付折扣）。"""
+        plans = self.vip_plans()
+        if not plans:
+            return "VIP 会员暂未开放。"
+        lines = ["<b>VIP 会员 · 套餐详情</b>"]
+        for i, (pid, p) in enumerate(plans.items(), 1):
+            lim = p.get("limits") or {}
+            lines.append("")
+            lines.append("<b>%d. %s — ¥%g / %d 天</b>"
+                         % (i, p.get("name") or pid, float(p.get("price") or 0),
+                            int(p.get("days") or 30)))
+            if lim.get("h5"):
+                lines.append("· 5 小时限额：%g 分（滚动 5 小时）" % float(lim["h5"]))
+            else:
+                lines.append("· 无 5 小时限额")
+            if lim.get("week"):
+                lines.append("· 每周限额：%g 分（滚动 7 天）" % float(lim["week"]))
+            if lim.get("month"):
+                lines.append("· 每月限额：%g 分（滚动 30 天）" % float(lim["month"]))
+            if lim.get("week"):
+                lines.append("· 平均每天约 %.0f 分" % (float(lim["week"]) / 7))
+            elif lim.get("month"):
+                lines.append("· 平均每天约 %.0f 分" % (float(lim["month"]) / 30))
+            if p.get("auto_renew"):
+                lines.append("· 连续包月：到期 24 小时内未续费 → 违约，账号冻结 7 天；续费立即解冻")
+            if int(p.get("days") or 30) >= 365:
+                lines.append("· 年付 85 折（15%% 优惠），折合每月 ¥%.1f"
+                             % (float(p.get("price") or 0) / 12))
+            lines.append("· 限额内不扣积分，超出可用积分余额继续")
+        lines.append("")
+        lines.append("<b>通用规则</b>")
+        lines.append("· 限额是滚动窗口（5 小时 / 7 天 / 30 天），随时间自动恢复，不是月初重置")
+        lines.append("· 会员限额内不扣积分；用完之后还能用积分余额继续")
+        lines.append("· 续费在原到期时间上顺延；续费任意套餐可立即解除违约冻结")
+        return "\n".join(lines)
+
     def vip_kb(self, uid):
         rows, row = [], []
         for pid, p in self.vip_plans().items():
@@ -4976,7 +5013,8 @@ class Bot:
                 row = []
         if row:
             rows.append(row)
-        rows.append([{"text": "返回", "callback_data": "a:home"}])
+        rows.append([{"text": "套餐详情", "callback_data": "v:help"},
+                     {"text": "返回", "callback_data": "a:home"}])
         return {"inline_keyboard": rows}
 
     def has_balance(self, uid, need=1):
@@ -9407,6 +9445,12 @@ text-decoration:none;font-size:16px;font-weight:600}
         if sub in ("", "__open"):
             return await self.edit(chat_id, mid0, self.vip_panel_text(uid),
                                    kb=self.vip_kb(uid), html_mode=True)
+        if sub in ("help", "detail"):
+            return await self.edit(chat_id, mid0, self.vip_detail_text(),
+                                   kb={"inline_keyboard": [
+                                       [{"text": "去购买", "callback_data": "v:__open"}],
+                                       [{"text": "返回", "callback_data": "a:home"}]]},
+                                   html_mode=True)
         if sub.startswith("buy:"):
             pid = sub[4:].strip()
             if pid not in self.vip_plans():
