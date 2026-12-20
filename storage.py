@@ -193,14 +193,16 @@ CREATE TABLE IF NOT EXISTS mode_notice(
   PRIMARY KEY(chat_id, mode_id)
 );
 CREATE TABLE IF NOT EXISTS vip_subs(
-  id         INTEGER PRIMARY KEY AUTOINCREMENT,
-  user_id    INTEGER NOT NULL,
-  plan       TEXT NOT NULL,
-  started_at INTEGER NOT NULL,
-  expires_at INTEGER NOT NULL,
-  auto_renew INTEGER DEFAULT 0,
-  order_no   TEXT DEFAULT '',
-  status     TEXT DEFAULT 'active'
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id      INTEGER NOT NULL,
+  plan         TEXT NOT NULL,
+  started_at   INTEGER NOT NULL,
+  expires_at   INTEGER NOT NULL,
+  auto_renew   INTEGER DEFAULT 0,
+  order_no     TEXT DEFAULT '',
+  status       TEXT DEFAULT 'active',
+  overdue_at   INTEGER DEFAULT 0,
+  breach_until INTEGER DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_vip_subs_uid ON vip_subs(user_id);
 CREATE TABLE IF NOT EXISTS vip_usage(
@@ -303,6 +305,12 @@ class Store:
                                ("auto_renew", "INTEGER DEFAULT 0")):
                 try:
                     c.execute("ALTER TABLE orders ADD COLUMN %s %s" % (_col, _typ))
+                except sqlite3.OperationalError:
+                    pass
+            for _col, _typ in (("overdue_at", "INTEGER DEFAULT 0"),
+                               ("breach_until", "INTEGER DEFAULT 0")):
+                try:
+                    c.execute("ALTER TABLE vip_subs ADD COLUMN %s %s" % (_col, _typ))
                 except sqlite3.OperationalError:
                     pass
 
@@ -1087,6 +1095,9 @@ class Store:
     def _vip_activate_locked(self, c, uid, plan, days, auto_renew=0, order_no=""):
         now = int(time.time())
         days = max(1, int(days or 30))
+        # 续费即解冻：旧的逾期 / 违约行一律作废（买任意套餐都算续费）
+        c.execute("UPDATE vip_subs SET status='renewed' WHERE user_id=? "
+                  "AND status IN ('overdue','breached')", (int(uid),))
         r = c.execute("SELECT * FROM vip_subs WHERE user_id=? AND status='active' "
                       "AND expires_at>? ORDER BY expires_at DESC LIMIT 1",
                       (int(uid), now)).fetchone()
@@ -1136,6 +1147,43 @@ class Store:
             c.execute("UPDATE vip_subs SET status='cancelled' WHERE user_id=? "
                       "AND status='active'", (int(uid),))
             c.commit()
+
+    def vip_block(self, uid, now=None):
+        """连续包月违约冻结中的用户 → 违约行 dict；没有返回 None。"""
+        now = int(now or time.time())
+        r = self.conn().execute(
+            "SELECT * FROM vip_subs WHERE user_id=? AND status='breached' AND breach_until>? "
+            "ORDER BY id DESC LIMIT 1", (int(uid), now)).fetchone()
+        return dict(r) if r else None
+
+    def vip_sweep(self, now, grace=86400, ban_days=7):
+        """连续包月到期扫一遍：
+        active 且到点未续 → overdue（宽限 grace 秒）→ 还不付 → breached（冻结 ban_days 天）
+        → 冻结到期 → expired。
+        返回 [(动作, 行dict)]，动作 ∈ overdue / breach / unblock。
+        """
+        out = []
+        with self._lock, self._txn() as c:
+            for r in c.execute("SELECT * FROM vip_subs WHERE status='active' "
+                               "AND auto_renew=1 AND expires_at<=?", (now,)).fetchall():
+                c.execute("UPDATE vip_subs SET status='overdue', overdue_at=? WHERE id=?",
+                          (now, r["id"]))
+                d = dict(r); d["status"] = "overdue"; d["overdue_at"] = now
+                out.append(("overdue", d))
+            for r in c.execute("SELECT * FROM vip_subs WHERE status='overdue' "
+                               "AND overdue_at>0 AND overdue_at<=?",
+                               (now - grace,)).fetchall():
+                until = now + int(ban_days) * 86400
+                c.execute("UPDATE vip_subs SET status='breached', breach_until=? WHERE id=?",
+                          (until, r["id"]))
+                d = dict(r); d["status"] = "breached"; d["breach_until"] = until
+                out.append(("breach", d))
+            for r in c.execute("SELECT * FROM vip_subs WHERE status='breached' "
+                               "AND breach_until<=?", (now,)).fetchall():
+                c.execute("UPDATE vip_subs SET status='expired' WHERE id=?", (r["id"],))
+                d = dict(r); d["status"] = "expired"
+                out.append(("unblock", d))
+        return out
 
     def mark_expired(self, out_trade_no):
         """未支付订单到期作废：只动 pending，已支付或已作废返回 None。"""

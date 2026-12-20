@@ -4962,6 +4962,8 @@ class Bot:
                             int(p.get("days") or 30), " · ".join(bits) or "—"))
         lines.append("")
         lines.append("会员限额内不扣积分；用完还能用积分余额继续。")
+        lines.append("年付 85 折（立省 15%）。")
+        lines.append("连续包月：到期 24 小时内未续费 → 违约冻结账号 7 天，续费立即解冻。")
         return "\n".join(lines)
 
     def vip_kb(self, uid):
@@ -5059,6 +5061,14 @@ class Bot:
     async def chat(self, chat_id, uid, text, mid, image=None, gen=0, ack=None):
         if self.store.is_banned(uid):
             log.info("drop banned uid=%s chat=%s", uid, chat_id)
+            return
+        _vblk = self.store.vip_block(uid)
+        if _vblk:
+            _until = time.strftime("%Y-%m-%d %H:%M", time.localtime(_vblk["breach_until"]))
+            await self.send(chat_id,
+                            "⛔ 连续包月违约，账号已冻结至 <b>%s</b>。\n"
+                            "续费任意套餐立即解冻：/vip" % _until,
+                            reply_to=mid, html_mode=True)
             return
         now = time.time()
         _cd = now - self.last_req.get(uid, 0)
@@ -9353,6 +9363,44 @@ text-decoration:none;font-size:16px;font-weight:600}
                             % (uid, chat_id), html_mode=True,
                             kb={"inline_keyboard": [[{"text": "返回", "callback_data": "a:adv"}]]})
 
+    async def vip_sweep(self):
+        """连续包月到期处理：到期提醒 → 24h 不续 → 违约冻结 → 冻结到期自动解冻。"""
+        v = self.cfg.get("vip") or {}
+        grace = int(float(v.get("auto_grace_hours", 24) or 24) * 3600)
+        ban = int(v.get("breach_days", 7) or 7)
+        acts = self.store.vip_sweep(int(time.time()), grace=grace, ban_days=ban)
+        for kind, row in acts:
+            uid = row.get("user_id")
+            pname = (self.vip_plan(row.get("plan")) or {}).get("name") or row.get("plan")
+            try:
+                if kind == "overdue":
+                    await self.send(uid,
+                                    "⚠️ 你的「%s」已到期。\n"
+                                    "%d 小时内不续费将按违约处理：账号冻结 %d 天。\n"
+                                    "续费：/vip"
+                                    % (pname, max(1, grace // 3600), ban), html_mode=True)
+                elif kind == "breach":
+                    until = time.strftime("%Y-%m-%d %H:%M", time.localtime(row["breach_until"]))
+                    await self.send(uid,
+                                    "⛔ 连续包月「%s」到期未续费，已按违约处理：\n"
+                                    "账号冻结 %d 天（至 <b>%s</b>）。\n"
+                                    "续费任意套餐立即解冻：/vip"
+                                    % (pname, ban, until), html_mode=True)
+                elif kind == "unblock":
+                    await self.send(uid, "连续包月违约冻结已到期，账号已自动解冻。", html_mode=True)
+                log.info("vip sweep %s uid=%s plan=%s", kind, uid, row.get("plan"))
+            except Exception:
+                log.warning("vip sweep notify failed uid=%s kind=%s", uid, kind, exc_info=True)
+
+    async def vip_watch_loop(self):
+        await asyncio.sleep(45)
+        while True:
+            try:
+                await self.vip_sweep()
+            except Exception:
+                log.warning("vip sweep failed", exc_info=True)
+            await asyncio.sleep(600)
+
     async def vip_callback(self, chat_id, uid, cq, sub):
         mid0 = cq["message"]["message_id"]
         await self.call("answerCallbackQuery", callback_query_id=cq["id"], text=".")
@@ -9836,6 +9884,7 @@ text-decoration:none;font-size:16px;font-weight:600}
         asyncio.create_task(self._tc_refresh_loop())
         asyncio.create_task(self.invite.loop())
         asyncio.create_task(self.janitor_loop())
+        asyncio.create_task(self.vip_watch_loop())
         await self.sync_commands()
         # 上次进程被重启砍断的那一轮，补一条交代，别让消息永远停在「思考中」
         try:

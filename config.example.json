@@ -147,6 +147,8 @@
   },
   "vip": {
     "enabled": true,
+    "auto_grace_hours": 24,
+    "breach_days": 7,
     "plans": {
       "vip": {
         "name": "VIP 月卡",
@@ -167,13 +169,42 @@
           "week": 500
         }
       },
-      "auto": {
-        "name": "连续包月",
-        "price": 29.9,
+      "vip_auto": {
+        "name": "VIP 连续包月",
+        "price": 15.9,
         "days": 30,
         "auto_renew": true,
         "limits": {
-          "month": 1200
+          "h5": 50,
+          "week": 200
+        }
+      },
+      "svip_auto": {
+        "name": "SVIP 连续包月",
+        "price": 39.9,
+        "days": 30,
+        "auto_renew": true,
+        "limits": {
+          "week": 500
+        }
+      },
+      "vip_year": {
+        "name": "VIP 年卡",
+        "price": 203,
+        "days": 365,
+        "auto_renew": false,
+        "limits": {
+          "h5": 50,
+          "week": 200
+        }
+      },
+      "svip_year": {
+        "name": "SVIP 年卡",
+        "price": 509,
+        "days": 365,
+        "auto_renew": false,
+        "limits": {
+          "week": 500
         }
       }
     }
