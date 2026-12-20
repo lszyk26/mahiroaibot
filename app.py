@@ -851,6 +851,30 @@ def sanitize_tg_html(text: str) -> str:
     return re.sub(r"\x01(\d+)\x01", lambda m: keep[int(m.group(1))], t)
 
 
+# ---------------------------------------------------------------- 富消息（Rich Message）
+# Bot API 10.3+ 的 sendRichMessage：真列表 / 真表格 / 带语言的代码块 / 正文内按钮。
+# 接口或客户端不支持时，send_rich / edit_rich 自动退回原来的 HTML 文本。
+_RICH_FENCE = re.compile(r"```[ \t]*([A-Za-z0-9_+#.\-]*)[ \t]*\n(.*?)```", re.S)
+_RICH_COPY_MAX = 3000
+
+
+def _rich_attr(s: str) -> str:
+    return (s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+             .replace('"', "&quot;").replace("\n", "&#10;"))
+
+
+def rich_md(text: str) -> str:
+    """Rich Message 的 markdown 正文：每个代码块后面挂一个「复制代码」按钮。"""
+    def _btn(m):
+        code = (m.group(2) or "").strip("\n")
+        if not code or len(code) > _RICH_COPY_MAX:
+            return m.group(0)
+        return (m.group(0) +
+                '\n<tg-button-row align="left"><tg-button type="copy_text" text="%s">复制代码</tg-button></tg-button-row>'
+                % _rich_attr(code))
+    return _RICH_FENCE.sub(_btn, text or "")
+
+
 def _split_long_line(line, size):
     """超长单行（宽表格 / 一行上万字的命令串）按标点切，切不到才硬切。
 
@@ -1679,6 +1703,46 @@ class Bot:
             pass
         return res["message_id"]
 
+    async def send_rich(self, chat_id, md, reply_to=None, kb=None, dedupe=True,
+                        _timeout=90, _retry=4):
+        """富消息（真列表 / 真表格 / 代码块 / 复制按钮）；不支持就退回 HTML 文本。"""
+        md = scrub_promo(md)
+        if not (md or "").strip():
+            log.warning("send_rich skipped empty chat=%s", chat_id)
+            return None
+        if dedupe:
+            _blocked, _prev = self._ledger_check(chat_id, md)
+            if _blocked:
+                log.warning("dup suppressed(rich) chat=%s len=%d mid=%s", chat_id, len(md), _prev)
+                return _prev
+        if self.cfg.get("rich_messages", True):
+            params = {"chat_id": chat_id, "rich_message": {"markdown": rich_md(md)}}
+            if reply_to:
+                params["reply_parameters"] = {"message_id": reply_to,
+                                              "allow_sending_without_reply": True}
+            if kb:
+                params["reply_markup"] = kb
+            if dedupe:
+                self._ledger_mark(chat_id, md, None)
+            res = await self.call("sendRichMessage", _timeout=_timeout, _retry=_retry, **params)
+            if res is not None:
+                if dedupe:
+                    self._ledger_mark(chat_id, md, res["message_id"])
+                try:
+                    _box = self.sent_ids.setdefault(chat_id, [])
+                    _box.append(int(res["message_id"]))
+                    if len(_box) > 400:
+                        del _box[:-400]
+                except Exception:
+                    pass
+                return res["message_id"]
+            log.warning("sendRichMessage failed chat=%s len=%d -> fallback html", chat_id, len(md))
+        mid = await self.send(chat_id, md_to_html(md), reply_to=reply_to, kb=kb,
+                              html_mode=True, dedupe=False, _timeout=_timeout, _retry=_retry)
+        if mid and dedupe:
+            self._ledger_mark(chat_id, md, mid)
+        return mid
+
     def stop_kb(self):
         """正在跑的那条消息上挂的「强行停止」按钮。"""
         return {"inline_keyboard": [[{"text": "强行停止", "callback_data": "a:stop"}]]}
@@ -1727,6 +1791,31 @@ class Bot:
         if _st == TG_OK:
             return _res
         return None
+
+    async def edit_rich(self, chat_id, msg_id, md, kb=None, clear_kb=False,
+                        _timeout=90, _retry=4):
+        """把一条消息原地刷成富文本（流式占位气泡 → 真列表 / 表格 / 代码块）。"""
+        md = scrub_promo(md)
+        if (md or "").strip() and self.cfg.get("rich_messages", True):
+            params = {"chat_id": chat_id, "message_id": msg_id,
+                      "rich_message": {"markdown": rich_md(md)}}
+            if kb:
+                params["reply_markup"] = kb
+            elif clear_kb:
+                params["reply_markup"] = {"inline_keyboard": []}
+            st, res = await self.call_ex("editMessageText", _timeout=_timeout,
+                                         _retry=_retry, **params)
+            if st == TG_OK:
+                return res if res is not None else {"ok": True}
+            if st == TG_GONE:
+                return None
+            _d = (self.edit_err.get((chat_id, msg_id)) or "").lower()
+            if "not modified" in _d:
+                return {"not_modified": True}
+            log.warning("editMessageText(rich) failed chat=%s mid=%s err=%r -> html fallback",
+                        chat_id, msg_id, _d[:120])
+        return await self.edit(chat_id, msg_id, md_to_html(md), kb=kb, html_mode=True,
+                               clear_kb=clear_kb, _timeout=_timeout, _retry=_retry)
 
     async def send_long(self, chat_id, text, reply_to=None, html_mode=True):
         pieces = chunk(text)
@@ -4988,13 +5077,12 @@ class Bot:
         if CAP_RE.search(raw or ""):
             _cap = CAP_TEXT.strip()
             pieces = chunk(_cap)
-            r = await self.edit(chat_id, holder["id"], md_to_html(pieces[0]), html_mode=True,
-                            clear_kb=True)
+            r = await self.edit_rich(chat_id, holder["id"], pieces[0], clear_kb=True)
             if not r:
                 await self.call("editMessageText", chat_id=chat_id, message_id=holder["id"],
                                 text=pieces[0][:MAX_LEN])
             for p in pieces[1:]:
-                await self.send(chat_id, p)
+                await self.send_rich(chat_id, p)
                 await asyncio.sleep(0.35)
             self.store.add_msg(chat_id, "user", text or "")
             self.store.add_msg(chat_id, "assistant", _cap)
@@ -5926,16 +6014,19 @@ class Bot:
                                 message_id=holder["id"])
             r = None
         elif _same:
-            r = {"not_modified": True}
-            log.info("delivery skip: body already on screen uid=%s len=%d", uid, len(reply))
+            # 流式阶段是裸文本：正文虽已上屏，仍要刷一次富文本（列表 / 表格 / 代码块 / 复制按钮）
+            r = await self.edit_rich(chat_id, holder["id"], pieces[0], _timeout=20, _retry=1)
+            if not r:
+                r = {"not_modified": True}
+            log.info("delivery rich-format uid=%s len=%d ok=%s", uid, len(reply), bool(r))
         else:
-            r = await self.edit(chat_id, holder["id"], md_to_html(pieces[0]), html_mode=True)
+            r = await self.edit_rich(chat_id, holder["id"], pieces[0])
             _html_ok = bool(r)
             for _ri, _rw in enumerate((0.8, 1.8, 3.0)):
                 if r:
                     break
                 await asyncio.sleep(_rw)
-                r = await self.edit(chat_id, holder["id"], md_to_html(pieces[0]), html_mode=True)
+                r = await self.edit_rich(chat_id, holder["id"], pieces[0])
                 if not r:
                     r = await self.call("editMessageText", chat_id=chat_id,
                                         message_id=holder["id"], text=pieces[0][:MAX_LEN])
@@ -5977,7 +6068,7 @@ class Bot:
         await _drop_status()
         if r:
             for p in pieces[1:]:
-                _mid = await self.send(chat_id, md_to_html(p))
+                _mid = await self.send_rich(chat_id, p)
                 if not _mid:
                     # HTML 被拒（长度 / 标签）→ 退成裸文重发一次，这一片不许凭空消失
                     _mid = await self.send(chat_id, p, html_mode=False)
