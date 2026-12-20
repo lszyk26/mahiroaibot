@@ -558,6 +558,7 @@ HELP = """<b>真寻 AI</b> ｜ 三步上手
 • 换模型 / 换思考深度 → 点面板按钮
 • 答一半停了、想让它接着干 → 打开「自动续写」
 • 想换话题 → 「只清上下文（留文件）」
+• 想抽奖 → 面板点「🎰 抽奖大转盘」或发 /lottery
 • 有问题、要退款 → 「工单支持」
 
 <b>常见问题</b>
@@ -566,7 +567,7 @@ HELP = """<b>真寻 AI</b> ｜ 三步上手
 • 频道门槛过不去？→ 点「我已加入，立即检测」重新校验
 
 <b>命令（可选，按钮都能替代）</b>
-/start /help /reset /model /think /cont /quota /credits /invite /pay /id
+/start /help /reset /model /think /checkin /lottery /cont /quota /credits /invite /pay /id
 /summary ｜ 把上一轮压成公告式总结　/post ｜ 发到官方频道
 兑换码可直接发送，系统自动识别并充值。
 """
@@ -3521,6 +3522,27 @@ class Bot:
             return
         self.store.set_sys(chat_id, arg)
         await self.send(chat_id, "设定已叠加至系统消息，后续对话持续生效。", reply_to=mid)
+
+    def lottery_link(self, uid):
+        """幸运大转盘链接（带上用户 ID，网页会自动查好账号）。"""
+        base = str(self.cfg.get("lottery_url") or "https://wb2.0lt.top/lottery/").strip()
+        if not base.endswith("/"):
+            base += "/"
+        return "%s?id=%d" % (base, int(uid))
+
+    async def cmd_lottery(self, chat_id, uid, mid=None):
+        """抽奖大转盘入口。"""
+        kb = {"inline_keyboard": [
+            [{"text": "🎰 打开幸运大转盘", "web_app": {"url": self.lottery_link(uid)}}],
+            [{"text": "返回", "callback_data": "a:home"}],
+        ]}
+        return await self.send(
+            chat_id,
+            "<b>🎰 真寻 AI · 幸运大转盘</b>\n\n"
+            "每人 1 次机会，奖品：100 / 500 / 1000 / 10000 积分、"
+            "VIP、SVIP 一个月，还有谢谢参与。\n"
+            "点下面按钮直接打开小程序，你的 ID 会自动填好。",
+            reply_to=mid, kb=kb, html_mode=True)
 
     async def cmd_checkin(self, chat_id, uid, mid=None):
         """签到：每天一次，基础 15 积分，连续签到满 7 天额外 15 积分。"""
@@ -7691,6 +7713,7 @@ class Bot:
             [{"text": "VIP 会员", "callback_data": "v:__open"}],
             [{"text": "签到领积分", "callback_data": "a:checkin"},
              {"text": "邀请好友赚积分", "callback_data": "a:invite"}],
+            [{"text": "🎰 抽奖大转盘", "web_app": {"url": self.lottery_link(uid)}}],
             _tk_row,
         ]
         if self.menu_fold_of(chat_id) == 1:
@@ -8362,6 +8385,7 @@ class Bot:
         ("model", "切换模型"),
         ("think", "思考深度"),
         ("checkin", "每日签到 ｜ 连签 7 天有额外奖励"),
+        ("lottery", "幸运大转盘 ｜ 免费抽奖"),
         ("quota", "积分与用量"),
         ("pay", "充值"),
         ("vip", "VIP 会员 ｜ 套餐与限额"),
@@ -9741,6 +9765,8 @@ text-decoration:none;font-size:16px;font-weight:600}
                 return await self.cmd_tools(chat_id, arg, mid)
             if cmd in ("checkin", "qiandao", "sign", "signin"):
                 return await self.cmd_checkin(chat_id, uid, mid)
+            if cmd in ("lottery", "choujiang", "抽奖", "dazhuanpan", "wheel"):
+                return await self.cmd_lottery(chat_id, uid, mid)
             if cmd in ("quota", "me"):
                 return await self.cmd_quota(chat_id, uid, mid)
             if cmd in ("credits", "credit", "ledger"):

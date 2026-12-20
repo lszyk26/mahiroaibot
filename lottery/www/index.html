@@ -737,6 +737,17 @@ input::placeholder{color:#a79e8a}
       if (r && r.ok) { S.info = r; renderInfo(); }
     });
     var q = new URLSearchParams(location.search).get('id');
+    if (!q) {
+      // Telegram 小程序：从 initData（URL hash 里的 tgWebAppData）里取当前用户 ID
+      try {
+        var _h = new URLSearchParams(location.hash.replace(/^#/, ''));
+        var _tg = _h.get('tgWebAppData');
+        if (_tg) {
+          var _u = JSON.parse(new URLSearchParams(_tg).get('user') || '{}');
+          if (_u && _u.id) q = String(_u.id);
+        }
+      } catch (e) {}
+    }
     if (!q) { try { q = localStorage.getItem('zx_lottery_uid') || ''; } catch (e) {} }
     if (q) { $('#q').value = q; doLookup(); }
   }
