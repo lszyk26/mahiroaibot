@@ -6,9 +6,9 @@
 """易支付（ePay V1 接口）对接：下单 mapi.php + 主动查单 api.php + 回调验签。
 
 上游按支付方式分流（config.epay.alt.<type> 覆盖主通道，没配就回主通道）：
-  支付宝 -> https://pay.example.com  pid=<商户号>（易支付 V1）
-  微信   -> https://pay.example.com  pid=<商户号>（易支付 V1）
-上游 mapi 返回 trade_no，查单只认 trade_no（按 out_trade_no 查会回「订单不存在」），
+  支付宝 -> https://mpay.0lt.top  pid=523935452（自建 MPAY V1）
+  微信   -> https://gxszf.yulingkj.com.cn  pid=1021（原易支付平台）
+mpay 的 mapi 返回 trade_no，查单只认 trade_no（按 out_trade_no 查会回「订单不存在」），
 所以下单时把 out_trade_no -> (trade_no, 上游地址) 记在内存里，查单据此选上游。
 
 签名规则（标准 ePay）：
@@ -240,6 +240,32 @@ async def _submit(session, cfg, uid, money, pay_type, probe):
     return True, payurl, order_no, pay_type, real_money
 
 
+def submit_url(cfg, uid: int, money: float, pay_type: str = None):
+    """页面下单：直接拼 submit.php 链接（带签名），浏览器打开 303 直接进收银台。
+    不用请求 mapi.php，也拿不到上游 trade_no（查单走 api.php 的 orders 列表兜底）。
+    """
+    p = cfg["epay"]
+    ptype = normalize_type(p, pay_type)
+    order_no = new_order_no(uid)
+    params = {
+        "pid": str(p["pid"]),
+        "type": ptype,
+        "out_trade_no": order_no,
+        "notify_url": p["notify_url"],
+        "return_url": p.get("return_url") or "",
+        "name": p.get("product_name") or "技术服务费",
+        "money": "%.2f" % float(money),
+        "sitename": p.get("sitename", "真寻AI"),
+        "clientip": p.get("clientip", "127.0.0.1"),
+        "device": p.get("device", "mobile"),
+        "sign_type": "MD5",
+    }
+    params["sign"] = sign(params, p["key"])
+    url = p["api"].rstrip("/") + "/submit.php?" + urllib.parse.urlencode(params)
+    _ORDER_GW[order_no] = p["api"].rstrip("/")
+    return url, order_no, ptype
+
+
 async def create_order(session, cfg, uid: int, money: float, credits: int,
                        pay_type: str = None, probe: bool = False):
     """下单。返回 (ok, payurl|err, order_no, pay_type, real_money)。
@@ -248,6 +274,11 @@ async def create_order(session, cfg, uid: int, money: float, credits: int,
     换通道后单号重新生成（上游对同一单号改参数会直接拒单）。
     """
     gw = alt_gateway(cfg, normalize_type(cfg.get("epay") or {}, pay_type))
+    if gw and gw.get("submit"):
+        # 这个上游走页面下单（submit.php 链接），不走 mapi.php
+        _url, _no, _pt = submit_url(_use_gateway(cfg, gw), uid, money, pay_type)
+        log.info("pay submit url uid=%s order=%s api=%s", uid, _no, gw.get("api"))
+        return True, _url, _no, _pt, ""
     use = _use_gateway(cfg, gw) if gw else cfg
     ok, res, order_no, ptype, real_money = await _submit(session, use, uid, money,
                                                          pay_type, probe)
