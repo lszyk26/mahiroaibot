@@ -7183,7 +7183,6 @@ class Bot:
                  {"text": "我的 ID", "callback_data": "a:id"}],
                 [{"text": "只清上下文（留文件）", "callback_data": "a:resetctx"},
                  {"text": "全部清除（含文件）", "callback_data": "a:resetall"}],
-                [{"text": "菜单样式：全部显示", "callback_data": "a:menutoggle"}],
             ]
         # 频道奖励：没领过才插这一行，只有一个按钮，点开再操作
         g = self.gate_cfg()
@@ -7213,8 +7212,6 @@ class Bot:
              {"text": "我的 ID", "callback_data": "a:id"}],
             [{"text": "只清上下文（留文件）", "callback_data": "a:resetctx"},
              {"text": "全部清除（含文件）", "callback_data": "a:resetall"}],
-            [{"text": "菜单样式：%s" % ("折叠成菜单" if self.menu_fold_of(chat_id) == 1
-                                   else "全部显示"), "callback_data": "a:menutoggle"}],
             [{"text": "返回面板", "callback_data": "a:home"}],
         ]}
 
@@ -8844,13 +8841,6 @@ text-decoration:none;font-size:16px;font-weight:600}
             return await self.gate_claim(chat_id, uid, cq)
         elif data == "a:adv":
             await self.call("answerCallbackQuery", callback_query_id=cq["id"], text="更多设置")
-            await self.edit(chat_id, cq["message"]["message_id"], self.adv_text(chat_id),
-                            kb=self.adv_kb(chat_id), html_mode=True)
-        elif data == "a:menutoggle":
-            _nf = 0 if self.menu_fold_of(chat_id) == 1 else 1
-            self.store.set_menu_fold(chat_id, _nf)
-            await self.call("answerCallbackQuery", callback_query_id=cq["id"],
-                            text="菜单已设为：" + ("折叠成菜单" if _nf else "全部显示"))
             await self.edit(chat_id, cq["message"]["message_id"], self.adv_text(chat_id),
                             kb=self.adv_kb(chat_id), html_mode=True)
         elif data == "a:home":
