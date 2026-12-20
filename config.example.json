@@ -144,5 +144,38 @@
       "09:00-12:00",
       "14:00-18:00"
     ]
+  },
+  "vip": {
+    "enabled": true,
+    "plans": {
+      "vip": {
+        "name": "VIP 月卡",
+        "price": 19.9,
+        "days": 30,
+        "auto_renew": false,
+        "limits": {
+          "h5": 50,
+          "week": 200
+        }
+      },
+      "svip": {
+        "name": "SVIP 月卡",
+        "price": 49.9,
+        "days": 30,
+        "auto_renew": false,
+        "limits": {
+          "week": 500
+        }
+      },
+      "auto": {
+        "name": "连续包月",
+        "price": 29.9,
+        "days": 30,
+        "auto_renew": true,
+        "limits": {
+          "month": 1200
+        }
+      }
+    }
   }
 }

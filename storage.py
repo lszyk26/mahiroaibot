@@ -192,6 +192,24 @@ CREATE TABLE IF NOT EXISTS mode_notice(
   ts      INTEGER,
   PRIMARY KEY(chat_id, mode_id)
 );
+CREATE TABLE IF NOT EXISTS vip_subs(
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id    INTEGER NOT NULL,
+  plan       TEXT NOT NULL,
+  started_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  auto_renew INTEGER DEFAULT 0,
+  order_no   TEXT DEFAULT '',
+  status     TEXT DEFAULT 'active'
+);
+CREATE INDEX IF NOT EXISTS idx_vip_subs_uid ON vip_subs(user_id);
+CREATE TABLE IF NOT EXISTS vip_usage(
+  id      INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  ts      INTEGER NOT NULL,
+  cost    REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_vip_usage_uid ON vip_usage(user_id, ts);
 """
 
 
@@ -280,6 +298,13 @@ class Store:
                 c.execute("ALTER TABLE chats ADD COLUMN menu_fold INTEGER")
             except sqlite3.OperationalError:
                 pass
+            # 会员订单：plan 非空 = 这张单买的是 VIP 套餐（不是积分）
+            for _col, _typ in (("plan", "TEXT DEFAULT ''"), ("days", "INTEGER DEFAULT 0"),
+                               ("auto_renew", "INTEGER DEFAULT 0")):
+                try:
+                    c.execute("ALTER TABLE orders ADD COLUMN %s %s" % (_col, _typ))
+                except sqlite3.OperationalError:
+                    pass
 
     def conn(self):
         c = getattr(self._local, "c", None)
@@ -1014,10 +1039,13 @@ class Store:
                     pass
                 raise
 
-    def add_order(self, out_trade_no, uid, credits, money, pay_type="alipay"):
+    def add_order(self, out_trade_no, uid, credits, money, pay_type="alipay",
+                  plan="", days=0, auto_renew=0):
         self.conn().execute(
-            "INSERT INTO orders(out_trade_no,uid,credits,money,pay_type,created_at) VALUES(?,?,?,?,?,?)",
-            (out_trade_no, uid, credits, money, pay_type, int(time.time())))
+            "INSERT INTO orders(out_trade_no,uid,credits,money,pay_type,created_at,"
+            "plan,days,auto_renew) VALUES(?,?,?,?,?,?,?,?,?)",
+            (out_trade_no, uid, credits, money, pay_type, int(time.time()),
+             plan or "", int(days or 0), int(auto_renew or 0)))
 
     def get_order(self, out_trade_no):
         r = self.conn().execute("SELECT * FROM orders WHERE out_trade_no=?", (out_trade_no,)).fetchone()
@@ -1043,11 +1071,71 @@ class Store:
                 return False
             c.execute("INSERT INTO users(user_id,created_at) VALUES(?,?) ON CONFLICT(user_id) DO NOTHING",
                       (r["uid"], int(time.time())))
-            avail = self._add_credits_locked(c, r["uid"], r["credits"],
-                                              "pay:%s" % out_trade_no, None)
+            if r["plan"]:
+                # 会员单：不开积分，直接开通/续期订阅（同一个事务里，和订单状态一起生效）
+                self._vip_activate_locked(c, r["uid"], r["plan"], r["days"] or 30,
+                                          r["auto_renew"] or 0, out_trade_no)
+                avail = 0
+            else:
+                avail = self._add_credits_locked(c, r["uid"], r["credits"],
+                                                  "pay:%s" % out_trade_no, None)
             d = dict(r)
             d["available"] = avail
             return d
+
+    # ---------- VIP 会员 ----------
+    def _vip_activate_locked(self, c, uid, plan, days, auto_renew=0, order_no=""):
+        now = int(time.time())
+        days = max(1, int(days or 30))
+        r = c.execute("SELECT * FROM vip_subs WHERE user_id=? AND status='active' "
+                      "AND expires_at>? ORDER BY expires_at DESC LIMIT 1",
+                      (int(uid), now)).fetchone()
+        if r:
+            c.execute("UPDATE vip_subs SET plan=?, expires_at=?, auto_renew=?, order_no=? "
+                      "WHERE id=?",
+                      (plan, int(r["expires_at"]) + days * 86400, int(auto_renew or 0),
+                       order_no or "", int(r["id"])))
+        else:
+            c.execute("INSERT INTO vip_subs(user_id,plan,started_at,expires_at,auto_renew,"
+                      "order_no,status) VALUES(?,?,?,?,?,?,'active')",
+                      (int(uid), plan, now, now + days * 86400, int(auto_renew or 0),
+                       order_no or ""))
+
+    def vip_activate(self, uid, plan, days, auto_renew=0, order_no=""):
+        """开通/续期：还在有效期内的订阅在原到期时间上顺延。"""
+        with self._lock, self._txn() as c:
+            self._vip_activate_locked(c, uid, plan, days, auto_renew, order_no)
+            r = c.execute("SELECT * FROM vip_subs WHERE user_id=? ORDER BY id DESC LIMIT 1",
+                          (int(uid),)).fetchone()
+            return dict(r) if r else None
+
+    def vip_sub(self, uid, now=None):
+        """当前生效的订阅（未过期），没有返回 None。"""
+        now = int(now or time.time())
+        r = self.conn().execute(
+            "SELECT * FROM vip_subs WHERE user_id=? AND status='active' AND expires_at>? "
+            "ORDER BY expires_at DESC LIMIT 1", (int(uid), now)).fetchone()
+        return dict(r) if r else None
+
+    def vip_usage_sum(self, uid, since_ts):
+        r = self.conn().execute(
+            "SELECT COALESCE(SUM(cost),0) AS s FROM vip_usage WHERE user_id=? AND ts>=?",
+            (int(uid), int(since_ts))).fetchone()
+        return float(r["s"] or 0) if r else 0.0
+
+    def vip_usage_add(self, uid, cost):
+        with self._lock:
+            c = self.conn()
+            c.execute("INSERT INTO vip_usage(user_id,ts,cost) VALUES(?,?,?)",
+                      (int(uid), int(time.time()), float(cost or 0)))
+            c.commit()
+
+    def vip_off(self, uid):
+        with self._lock:
+            c = self.conn()
+            c.execute("UPDATE vip_subs SET status='cancelled' WHERE user_id=? "
+                      "AND status='active'", (int(uid),))
+            c.commit()
 
     def mark_expired(self, out_trade_no):
         """未支付订单到期作废：只动 pending，已支付或已作废返回 None。"""

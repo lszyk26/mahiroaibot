@@ -4874,10 +4874,117 @@ class Bot:
             log.warning("ai pricing failed: %s", e)
         return rule, "规则"
 
+    # ---------- VIP 会员 ----------
+    def vip_plans(self):
+        v = self.cfg.get("vip") or {}
+        if not v.get("enabled", False):
+            return {}
+        return v.get("plans") or {}
+
+    def vip_plan(self, pid):
+        return (self.vip_plans() or {}).get(pid or "") or {}
+
+    def vip_sub(self, uid):
+        """当前生效的会员订阅（未过期、套餐还在配置里）→ dict 或 None。"""
+        sub = self.store.vip_sub(uid)
+        if not sub or not self.vip_plan(sub.get("plan")):
+            return None
+        return sub
+
+    def vip_usage_line(self, uid):
+        sub = self.vip_sub(uid)
+        if not sub:
+            return ""
+        lim = (self.vip_plan(sub.get("plan")).get("limits") or {})
+        now = time.time()
+        parts = []
+        for key, cn, secs in (("h5", "5 小时", 5 * 3600), ("week", "每周", 7 * 86400),
+                              ("month", "每月", 30 * 86400)):
+            if lim.get(key):
+                used = self.store.vip_usage_sum(uid, now - secs)
+                parts.append("%s %.0f/%.0f" % (cn, used, float(lim[key])))
+        return "限额：" + " ｜ ".join(parts) if parts else "限额：不限"
+
+    def vip_remaining(self, uid):
+        """会员当前还能用多少分：5 小时 / 周 / 月 三个窗口里最紧的那个。"""
+        sub = self.vip_sub(uid)
+        if not sub:
+            return 0.0
+        lim = (self.vip_plan(sub.get("plan")).get("limits") or {})
+        now = time.time()
+        rem = None
+        for key, secs in (("h5", 5 * 3600), ("week", 7 * 86400), ("month", 30 * 86400)):
+            v = lim.get(key)
+            if not v:
+                continue
+            left = float(v) - self.store.vip_usage_sum(uid, now - secs)
+            rem = left if rem is None else min(rem, left)
+        return max(0.0, rem if rem is not None else 0.0)
+
+    def vip_take(self, uid, cost):
+        """会员限额内本轮免费：记一笔用量返回 True；额度不够返回 False（走正常扣积分）。"""
+        try:
+            cost = float(cost or 0)
+        except (TypeError, ValueError):
+            cost = 0.0
+        if cost <= 0:
+            return False
+        if self.vip_remaining(uid) + 1e-6 < cost:
+            return False
+        self.store.vip_usage_add(uid, cost)
+        return True
+
+    def vip_panel_text(self, uid):
+        plans = self.vip_plans()
+        if not plans:
+            return "VIP 会员暂未开放。"
+        sub = self.vip_sub(uid)
+        lines = ["<b>VIP 会员</b>"]
+        if sub:
+            p = self.vip_plan(sub["plan"]) or {}
+            exp = time.strftime("%Y-%m-%d %H:%M", time.localtime(sub["expires_at"]))
+            lines.append("当前：<b>%s</b> ｜ 到期 <b>%s</b>" % (p.get("name") or sub["plan"], exp))
+            lines.append(self.vip_usage_line(uid))
+        else:
+            lines.append("当前：未开通")
+        lines.append("")
+        for pid, p in plans.items():
+            lim = p.get("limits") or {}
+            bits = []
+            if lim.get("h5"):
+                bits.append("5 小时 %g 分" % float(lim["h5"]))
+            if lim.get("week"):
+                bits.append("每周 %g 分" % float(lim["week"]))
+            if lim.get("month"):
+                bits.append("每月 %g 分" % float(lim["month"]))
+            lines.append("• <b>%s</b> ¥%g / %d 天：%s%s"
+                         % (p.get("name") or pid, float(p.get("price") or 0),
+                            int(p.get("days") or 30), " · ".join(bits) or "—",
+                            " · 自动续费" if p.get("auto_renew") else ""))
+        lines.append("")
+        lines.append("会员限额内不扣积分；用完还能用积分余额继续。")
+        return "\n".join(lines)
+
+    def vip_kb(self, uid):
+        rows, row = [], []
+        for pid, p in self.vip_plans().items():
+            row.append({"text": "%s ¥%g" % (p.get("name") or pid, float(p.get("price") or 0)),
+                        "callback_data": "v:buy:%s" % pid})
+            if len(row) == 2:
+                rows.append(row)
+                row = []
+        if row:
+            rows.append(row)
+        rows.append([{"text": "返回", "callback_data": "a:home"}])
+        return {"inline_keyboard": rows}
+
     def has_balance(self, uid, need=1):
         if self.cfg.get("free_daily", 0) > 0 and self.store.daily_used(uid) < self.cfg["free_daily"]:
             return True
-        return self.store.available(uid) >= max(1, int(need or 1))
+        need = max(1, int(need or 1))
+        if self.vip_remaining(uid) >= need:
+            return True
+        return self.store.available(uid) >= need
 
     def _precheck_policy(self):
         """入口预检策略：base（工具按 0 轮）/ max（按 tool_max_rounds）/ shadow。"""
@@ -4992,10 +5099,15 @@ class Bot:
             return
 
         if not self.has_balance(uid):
-            await self.send(chat_id,
-                            "积分不足。\n"
-                            "1 元 = 10 积分，点 /pay 充值，充完立刻能继续使唤我。",
-                            reply_to=mid)
+            if self.vip_sub(uid):
+                await self.send(chat_id,
+                                "会员限额已用完：%s\n滚动窗口过一阵自动恢复；也可以点 /pay 充值积分继续。"
+                                % self.vip_usage_line(uid), reply_to=mid, html_mode=True)
+            else:
+                await self.send(chat_id,
+                                "积分不足。\n"
+                                "1 元 = 10 积分，点 /pay 充值，充完立刻能继续使唤我。",
+                                reply_to=mid)
             return
 
         model = self.model_of(chat_id)
@@ -5012,6 +5124,13 @@ class Bot:
                 log.info("precheck would_reject uid=%s chat=%s model=%s need=%d "
                          "avail=%d debt=%d", uid, chat_id, model, _need, _avail,
                          int(_u.get("debt") or 0))
+            elif self.vip_sub(uid):
+                await self.send(chat_id,
+                                "这一轮会员额度不够：预计 %d 分，%s。\n"
+                                "等窗口恢复，或点 /pay 充值积分继续。"
+                                % (_need, self.vip_usage_line(uid)),
+                                reply_to=mid, html_mode=True)
+                return
             else:
                 await self.send(chat_id,
                                 "本轮预计需要 %d 分，当前可用 %d 分（余额 %d，欠款 %d）。\n"
@@ -5916,6 +6035,7 @@ class Bot:
         _chk = self.channel_of(chat_id)
         _ch = chmod.get(self.cfg, _chk) or {}
         _bill_line = ""
+        _vip_used = False
         _seg = chmod.seg_of(cfg=self.cfg)
         _mult = float(self.groups.mult_of(uid) or 1.0)
         # 统一计价入口：模型级 per_call / per_token，未配置才回落旧的按轮规则。
@@ -5926,7 +6046,11 @@ class Bot:
             log.warning("model %s 没有专属价，按内置默认价计费 channel=%s", _b.get("model"), _chk)
         if _b["mode"] == "per_token":
             _due = float(_b.get("cost") or 0) * _mult
-            cost, _left, _short = self.store.spend_frac(uid, _due, reason="chat")
+            if self.vip_take(uid, _due):
+                cost, _left, _short = 0.0, 0, 0
+                _vip_used = True
+            else:
+                cost, _left, _short = self.store.spend_frac(uid, _due, reason="chat")
             _rh, _rm, _ro = 0.0, 0.0, 0.0
             _pk = "高峰价" if _seg == "peak" else "平峰价"
             _rates = modelcat.rates(self.cfg, _chk, _b.get("model"), _seg)
@@ -5952,13 +6076,19 @@ class Bot:
                                                   stats.get("tool_chars", 0))
                 _raw = max(_raw, float(_rule))
             _due_cost = int(round(_raw * _mult))
-            if self.cfg.get("free_daily", 0) > 0 and self.store.daily_used(uid) < self.cfg["free_daily"]:
+            _vc = modelcat.ceil_credits(_raw, _mult)
+            if self.vip_take(uid, _vc):
+                cost, bal, _short = 0, self.store.balance(uid), 0
+                _due_cost = _vc
+                _vip_used = True
+                self.store.bump_daily(uid, 1)
+            elif self.cfg.get("free_daily", 0) > 0 and self.store.daily_used(uid) < self.cfg["free_daily"]:
                 self.store.charge(uid, 1, self.cfg["free_daily"])
                 cost = _due_cost
                 bal = self.store.balance(uid)
                 _short = 0
             else:
-                _due_cost = modelcat.ceil_credits(_raw, _mult)
+                _due_cost = _vc
                 cost, bal, _short = self.store.spend_ex(uid, _due_cost, reason="chat")
                 self.store.bump_daily(uid, 1)
             src = "%s %s" % (_ch.get("short") or _ch.get("name") or _chk, _src)
@@ -5969,7 +6099,12 @@ class Bot:
             _base_cost = cost
             _due_cost = max(int(cost), self.model_price(model))
             _due_cost = max(1, int(round(_due_cost * _mult)))
-            if self.cfg.get("free_daily", 0) > 0 and self.store.daily_used(uid) < self.cfg["free_daily"]:
+            if self.vip_take(uid, _due_cost):
+                cost, bal, _short = 0, self.store.balance(uid), 0
+                _vip_used = True
+                self.store.bump_daily(uid, 1)
+                _raw_cost = float(_due_cost)
+            elif self.cfg.get("free_daily", 0) > 0 and self.store.daily_used(uid) < self.cfg["free_daily"]:
                 self.store.charge(uid, 1, self.cfg["free_daily"])
                 cost = _due_cost
                 bal = self.store.balance(uid)
@@ -5988,6 +6123,7 @@ class Bot:
                                 {"src": src, "price": _b.get("price"),
                                  "estimated": bool(_b.get("estimated")),
                                  "fallback": bool(_b.get("fallback")),
+                                 "vip": bool(_vip_used),
                                  "unpaid": int(round(_short or 0))})
         except Exception:
             log.warning("bill_log failed", exc_info=True)
@@ -6217,7 +6353,7 @@ class Bot:
         # 只有余额见底（或专门要账单）才提示。
         if _bill_line:
             await self.send(chat_id, _bill_line, html_mode=False)
-        elif bal <= 0:
+        elif bal <= 0 and cost:
             await self.send(chat_id, "-%d 积分，余额 %d（点 /pay 充值）" % (cost, bal),
                             html_mode=False)
 
@@ -6582,6 +6718,8 @@ class Bot:
         _okp = self.cfg.get("okpay") or {}
         if self.okpay_on():
             rows.append([{"text": "USDT / TRX 充值（加密通道）", "callback_data": "a:usdt"}])
+        if self.vip_plans():
+            rows.append([{"text": "VIP 会员 ｜ 包月更划算", "callback_data": "v:__open"}])
         rows.append([{"text": "我的订单", "callback_data": "a:orders"},
                      {"text": "返回", "callback_data": "a:home"}])
         _names = " / ".join(lb for _t, lb in self.pay_methods())
@@ -6800,6 +6938,57 @@ class Bot:
                            max(1, int(self.cfg["epay"].get("poll_timeout", 240)) // 60)), kb=kb)
         asyncio.create_task(self.poll_order(order_no, credits, money))
 
+    async def vip_make_payment(self, chat_id, uid, pid):
+        """会员套餐下单：金额 = 套餐价，credits 记 0，plan 非空就是会员单。"""
+        p = self.vip_plan(pid)
+        if not p:
+            return await self.send(chat_id, "没有这个套餐。")
+        money = float(p.get("price") or 0)
+        if money <= 0:
+            return await self.send(chat_id, "这个套餐还没定价。")
+        ok, res, order_no, ptype, real_money = await pay.create_order(
+            self.s, self.cfg, uid, money, 0)
+        if not ok:
+            log.warning("vip pay create failed uid=%s plan=%s: %s", uid, pid, str(res)[:200])
+            await self.send(chat_id, "下单失败：%s" % html.escape(str(res)[:260]))
+            return
+        self.store.add_order(order_no, uid, 0, money, ptype, plan=pid,
+                             days=int(p.get("days") or 30),
+                             auto_renew=1 if p.get("auto_renew") else 0)
+        log.info("vip order created %s uid=%s plan=%s money=%s type=%s",
+                 order_no, uid, pid, money, ptype)
+        kb = {"inline_keyboard": [[{"text": "立即支付 %g 元 ｜ %s"
+                                           % (money, self.pay_method_name(ptype)),
+                                           "url": res}]]}
+        await self.send(chat_id,
+                        "会员订单 <code>%s</code> 已创建\n"
+                        "套餐：<b>%s</b> ｜ 金额：<b>%g</b> 元 ｜ 方式：<b>%s</b>\n"
+                        "付完自动开通；订单 %d 分钟内有效。"
+                        % (order_no, p.get("name") or pid, money,
+                           self.pay_method_name(ptype),
+                           max(1, int(self.cfg["epay"].get("poll_timeout", 240)) // 60)),
+                        kb=kb)
+        asyncio.create_task(self.poll_order(order_no, 0, money))
+
+    async def vip_paid_notice(self, order):
+        """会员单已支付 → 通知（订阅本身在 mark_paid 事务里开好了）。"""
+        uid = order["uid"]
+        sub = self.store.vip_sub(uid)
+        pid = (sub or {}).get("plan") or order.get("plan") or ""
+        p = self.vip_plan(pid) or {}
+        if not sub:
+            await self.send(uid, "会员订单 <code>%s</code> 已支付，但订阅没开出来，请联系管理员。"
+                            % (order.get("out_trade_no") or ""), html_mode=True)
+            return
+        exp = time.strftime("%Y-%m-%d %H:%M", time.localtime(sub["expires_at"]))
+        log.info("vip paid order=%s uid=%s plan=%s expires=%s",
+                 order.get("out_trade_no"), uid, pid, exp)
+        await self.send(uid,
+                        "会员已开通：<b>%s</b>\n到期：<b>%s</b>\n%s\n订单 <code>%s</code>"
+                        % (p.get("name") or pid, exp, self.vip_usage_line(uid),
+                           order.get("out_trade_no") or ""),
+                        html_mode=True)
+
     async def poll_order(self, order_no, credits, money):
         """主动查单：每 N 秒一次；超过 poll_timeout（默认 4 分钟）未支付直接作废并通知。"""
         p = self.cfg["epay"]
@@ -6832,6 +7021,9 @@ class Bot:
                 log.warning("poll mark_paid failed order=%s", order_no, exc_info=True)
                 continue
             if not order:
+                return
+            if order.get("plan"):
+                await self.vip_paid_notice(order)
                 return
             await self.invite.on_pay(order)
             bal = order.get("available", self.store.available(order["uid"]))
@@ -6921,8 +7113,13 @@ class Bot:
 
     def order_text(self, order):
         st = {"pending": "待支付", "paid": "已支付"}.get(order["status"], order["status"])
-        return ("<code>%s</code>｜%d 积分｜%g 元｜%s｜%s｜%s"
-                % (order["out_trade_no"], order["credits"], order["money"],
+        if order.get("plan"):
+            p = self.vip_plan(order.get("plan")) or {}
+            label = "会员 %s" % (p.get("name") or order.get("plan"))
+        else:
+            label = "%d 积分" % order["credits"]
+        return ("<code>%s</code>｜%s｜%g 元｜%s｜%s｜%s"
+                % (order["out_trade_no"], label, order["money"],
                    self.pay_method_name(order.get("pay_type")), st,
                    tb.fmt(order["created_at"])))
 
@@ -7390,6 +7587,7 @@ class Bot:
              {"text": "思考深度：" + THINK_LABEL.get(th, th), "callback_data": "t:__open"}],
             [{"text": "积分与用量", "callback_data": "a:quota"},
              {"text": "充值", "callback_data": "a:pay"}],
+            [{"text": "VIP 会员", "callback_data": "v:__open"}],
             [{"text": "签到领积分", "callback_data": "a:checkin"},
              {"text": "邀请好友赚积分", "callback_data": "a:invite"}],
             _tk_row,
@@ -8065,6 +8263,7 @@ class Bot:
         ("checkin", "每日签到 ｜ 连签 7 天有额外奖励"),
         ("quota", "积分与用量"),
         ("pay", "充值"),
+        ("vip", "VIP 会员 ｜ 套餐与限额"),
         ("invite", "邀请好友赚积分"),
         ("cont", "自动续写开关"),
         ("stop", "停止本轮生成"),
@@ -8264,6 +8463,9 @@ text-decoration:none;font-size:16px;font-weight:600}
             log.warning("notify mark_paid failed order=%s", out_no, exc_info=True)
             return web.Response(text="fail", status=500)
         if order:
+            if order.get("plan"):
+                await self.vip_paid_notice(order)
+                return web.Response(text="success")
             await self.invite.on_pay(order)
             bal = order.get("available", self.store.available(order["uid"]))
             log.info("paid %s uid=%s credits=%s money=%s", out_no, order["uid"],
@@ -8895,6 +9097,8 @@ text-decoration:none;font-size:16px;font-weight:600}
                                 kb=self.model_kb(chat_id), html_mode=True)
             else:
                 await self.call("answerCallbackQuery", callback_query_id=cq["id"], text="不在白名单")
+        elif data.startswith("v:"):
+            return await self.vip_callback(chat_id, uid, cq, data[2:])
         elif data.startswith("x:"):
             return await self.mode_callback(chat_id, uid, cq, data[2:])
         elif data.startswith("i:"):
@@ -9150,6 +9354,52 @@ text-decoration:none;font-size:16px;font-weight:600}
                             % (uid, chat_id), html_mode=True,
                             kb={"inline_keyboard": [[{"text": "返回", "callback_data": "a:adv"}]]})
 
+    async def vip_callback(self, chat_id, uid, cq, sub):
+        mid0 = cq["message"]["message_id"]
+        await self.call("answerCallbackQuery", callback_query_id=cq["id"], text=".")
+        if sub in ("", "__open"):
+            return await self.edit(chat_id, mid0, self.vip_panel_text(uid),
+                                   kb=self.vip_kb(uid), html_mode=True)
+        if sub.startswith("buy:"):
+            pid = sub[4:].strip()
+            if pid not in self.vip_plans():
+                return await self.send(chat_id, "没有这个套餐。", reply_to=mid0)
+            return await self.vip_make_payment(chat_id, uid, pid)
+
+    async def cmd_vip(self, chat_id, uid, arg, mid):
+        """/vip 会员面板；owner 可手动开通：/vip grant <uid> <plan> [days] ｜ /vip off <uid>"""
+        args = (arg or "").split()
+        if args and int(uid) in self.owner_ids:
+            try:
+                if args[0] == "grant" and len(args) >= 3:
+                    target = int(args[1])
+                    pid = args[2]
+                    p = self.vip_plan(pid)
+                    if not p:
+                        return await self.send(
+                            chat_id, "套餐不存在：%s（可选：%s）"
+                            % (pid, "、".join(self.vip_plans().keys()) or "—"), reply_to=mid)
+                    days = int(args[3]) if len(args) > 3 and args[3].isdigit() \
+                        else int(p.get("days") or 30)
+                    sub = self.store.vip_activate(target, pid, days,
+                                                  auto_renew=1 if p.get("auto_renew") else 0,
+                                                  order_no="manual")
+                    return await self.send(
+                        chat_id, "已为 <code>%s</code> 开通 %s，%d 天（到 %s）。"
+                        % (target, p.get("name") or pid, days,
+                           time.strftime("%Y-%m-%d %H:%M", time.localtime(sub["expires_at"]))),
+                        reply_to=mid, html_mode=True)
+                if args[0] == "off" and len(args) >= 2:
+                    target = int(args[1])
+                    self.store.vip_off(target)
+                    return await self.send(chat_id, "已停用 <code>%s</code> 的会员。" % target,
+                                           reply_to=mid, html_mode=True)
+            except Exception as e:
+                return await self.send(chat_id, "用法：/vip grant <uid> <plan> [days] ｜ /vip off <uid>（%s）" % e,
+                                       reply_to=mid)
+        return await self.send(chat_id, self.vip_panel_text(uid), reply_to=mid,
+                               kb=self.vip_kb(uid), html_mode=True)
+
     async def on_message(self, msg):
         chat = msg["chat"]
         chat_id = chat["id"]
@@ -9346,6 +9596,8 @@ text-decoration:none;font-size:16px;font-weight:600}
                 return await self.cmd_stop(chat_id, uid, mid)
             if cmd in ("pay", "buy", "recharge"):
                 return await self.cmd_pay(chat_id, uid, mid, arg)
+            if cmd in ("vip", "member", "会员"):
+                return await self.cmd_vip(chat_id, uid, arg, mid)
             if cmd == "id":
                 return await self.send(chat_id, "你的 TG ID：<code>%d</code>\n本会话 ID：<code>%d</code>"
                                        % (uid, chat_id), reply_to=mid)
