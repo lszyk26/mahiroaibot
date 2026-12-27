@@ -6,7 +6,7 @@
 <hr/>
 
 <p align="center">
-  A self-hostable Telegram AI bot with credit billing, admin bot and a Mini App.<br/>
+  A self-hostable Telegram AI bot with credit billing, admin bot and Mini Apps (task center, AI image generation, user center).<br/>
   Free and open source forever - free for personal use, allowed for commercial operation. Reselling the source code is prohibited.
 </p>
 
@@ -31,7 +31,7 @@
 > If you **paid money** for this source code, you have been scammed: request a refund, report the seller, and get the code only from the official repository.
 > License: [Anti-Resale Source License 1.0](LICENSE) (free for commercial deployment; reselling the source code itself is prohibited).
 
-A complete open-source implementation of a Telegram AI bot you can put straight into production: **user bot + admin bot + web admin console (Telegram Mini App)**.
+A complete open-source implementation of a Telegram AI bot you can put straight into production: **user bot + admin bot + web admin console + Telegram Mini Apps (task center, AI image generation, user center)**.
 It works with any OpenAI-compatible API (official APIs, New API, One API, self-hosted gateways) and ships with everything needed for **commercial operation**: credit billing, redeem codes, daily check-in, referral commission, payments, model routing, prompt management, broadcasting, audit logs and more.
 
 ## Why open source
@@ -55,6 +55,8 @@ It works with any OpenAI-compatible API (official APIs, New API, One API, self-h
 - Tool calling: search MCP, sandbox commands, reverse-engineering tools (toggleable in config)
 - Channel gate (optional), broadcasting, announcement summaries
 - Context management, conversation modes (system prompt presets), thinking depth control
+- Rich messages: `sendRichMessage` tables / lists / code blocks / copy buttons, automatic HTML keyboard fallback
+- VIP membership: VIP / SVIP plans, auto-renew plans (with grace period and breach handling), 5h / weekly / monthly quota windows, coupons
 
 **Admin (`admin.py` + `adminweb.py`)**
 
@@ -62,6 +64,14 @@ It works with any OpenAI-compatible API (official APIs, New API, One API, self-h
 - Model catalog / channel maintenance, price sync, online prompt editing (hot reload)
 - Web admin console (`webadmin/`): Telegram WebApp Mini App, authenticated by Telegram initData HMAC, owner-only
 - Dashboard, audit log (`admin_audit`), ticket system
+
+**Mini Apps (`mahiro_*`)**
+
+- Task center (`mahiro_tasks.py` + `mahiro_taskapp.html`): admins publish tasks (credit reward, quota, link, review mode, task media); users submit text / screenshot / video proof; auto review (answer match) or manual review, credits paid on approval
+- Zhenxun AI image generation (`mahiro_image.py` + `mahiro_imageapp.html`): text-to-image / image-to-image, credits priced by clarity × ratio, generation history
+- User center (`mahiro_center.py` + `mahiro_centerapp.html`): credits & usage, top-up, VIP plans, referrals, tickets
+- Client API (`mahiro_chat.py`): `/mahiro/v1/chat/completions` (OpenAI-compatible), `/mahiro/v1/channels`, `/mahiro/v1/me`
+- Login (`mahiro_auth.py`): Telegram bot verification code / Telegram initData → `X-Mahiro-Token`
 
 **Commercial foundation**
 
@@ -80,6 +90,15 @@ It works with any OpenAI-compatible API (official APIs, New API, One API, self-h
 | `adminweb.py` | Web admin backend (aiohttp, default 127.0.0.1:8199) |
 | `webadmin/` | Web admin frontend (Telegram Mini App static files) |
 | `webapp/` | Upload page static files |
+| `mahiro_tasks.py` | Task center backend (publish / submit / review / proof upload) |
+| `mahiro_taskapp.html` | Task center Mini App frontend |
+| `mahiro_image.py` | AI image generation backend (txt2img / img2img, clarity × ratio pricing) |
+| `mahiro_imageapp.html` | AI image generation Mini App frontend |
+| `mahiro_center.py` / `mahiro_centerapp.html` | User center Mini App (credits / top-up / VIP / invite / tickets) |
+| `mahiro_chat.py` | OpenAI-compatible chat API for clients (`/mahiro/v1/chat/completions`) |
+| `mahiro_auth.py` | Mini App login (verification code / Telegram initData → token) |
+| `mahiro_taskapp_vue.js` / `mahiro_taskapp_tg.js` | Shared Vue / Telegram helper scripts for the Mini Apps |
+| `mahiro_imageapp_logo.jpg` / `mahiro_centerapp_logo.png` | Mini App logos |
 | `llm.py` | OpenAI-compatible streaming client (function calling / refusal detection) |
 | `storage.py` | SQLite storage layer (users / credits / history / orders / redeem codes...) |
 | `tools.py` | Tool-calling layer (search MCP, sandbox commands, reverse-engineering tools) |
@@ -197,6 +216,8 @@ Send `/start` to the admin bot in Telegram and tap the "open console" button.
 | `model_catalog` | Optional: model catalog (`routes`: channel + upstream model + weight) |
 | `model_pricing` | Optional: per-token price table (built-in defaults otherwise) |
 | `credits` | Credit system: signup bonus, per-round / tool / long-context charges |
+| `vip` | VIP membership: `plans`, quota windows, auto-renew grace / breach, coupons |
+| `image_gen` | Image generation: `enabled`, upstream `api_base` / `api_key` / `model`, `cost`, `prices` (clarity × ratio), `min_days` (new-account gate) |
 | `checkin` / `invite` | Daily check-in rewards / referral commission (can be disabled) |
 | `channel_gate` | Channel membership gate (optional; enabled only when `enabled: true`) |
 | `db` / `log` | SQLite database path and log path |
@@ -238,7 +259,8 @@ journalctl -u wbbot2 -f             # logs (or tail -f /opt/wbbot2/data/bot.log)
 
 `bot.db` is SQLite (WAL). Main tables: `users`, `daily`, `chats`, `history`, `credit_log`,
 `orders`, `redeem`, `checkin`, `invite_*`, `tickets`, `modes`, `admin_audit`,
-`usage_log`, `billing_log`.
+`usage_log`, `billing_log`, `mahiro_tokens`, `mahiro_tasks`, `mahiro_task_subs`,
+`mahiro_task_media`, `mahiro_image_gen`.
 
 For backups, stop writes and use `sqlite3 bot.db ".backup backup.db"` for a consistent snapshot
 (or copy the `-wal` and `-shm` files together with the database).
@@ -255,6 +277,7 @@ See [DEPLOY.md](DEPLOY.md) for a detailed deployment guide.
 - **Stuck on "processing..."**: upstream timeout or quota issue; check request errors in `data/bot.log`.
 - **Admin bot doesn't respond**: make sure `admin_bot.token` is set and `owner_ids` includes your numeric ID; restart `wbbot2admin`.
 - **Web console blank / unreachable**: confirm `adminweb` listens on 127.0.0.1:8199, `admin_web.url` is HTTPS, and nginx proxies correctly; Mini Apps require HTTPS.
+- **Mini Apps (task center / image generation / user center) won't open**: Mini Apps require HTTPS; reverse proxy `/mahiro/` to the user bot's embedded HTTP server (`http.port`, e.g. 8198).
 - **Credits not charged / not added**: check `config.credits`, `users.credits` and `credit_log` in the database.
 - **Payment not credited**: make sure `notify_url` is a public HTTPS URL and whitelisted by the payment provider; check the `orders` table.
 - **Add a model**: add an entry in the admin "model catalog" (channel + upstream model + weight), or edit `model_whitelist` / `channels` in `config.json`.

@@ -7,7 +7,7 @@
 
 <p align="center">
   永久免费开源、人人可自部署的 Telegram AI 机器人<br/>
-  个人免费用，也可商业运营 - 用户端 Bot + 管理端 Bot + Web 管理台（Mini App）
+  个人免费用，也可商业运营 - 用户端 Bot + 管理端 Bot + Web 管理台 + 任务中心 / 生图 / 用户中心小程序
 </p>
 
 <p align="center">
@@ -31,7 +31,7 @@
 > 如果你**花钱**买到了这份源码，你被倒卖了：请立刻申请退款、向平台举报卖家，并只从官方仓库获取。
 > 许可证：[Anti-Resale Source License 1.0](LICENSE)（可免费商用部署，禁止倒卖源码本身）。
 
-一套可以直接上线运营的 Telegram AI 机器人的完整开源实现：**用户端 Bot + 管理端 Bot + Web 管理台（Telegram Mini App）**。
+一套可以直接上线运营的 Telegram AI 机器人的完整开源实现：**用户端 Bot + 管理端 Bot + Web 管理台 + 任务中心 / 生图 / 用户中心等 Telegram Mini App**。
 对接任意 OpenAI 兼容接口（官方 API、New API、One API、自建网关均可），自带积分计费、兑换码、签到、邀请返佣、订单支付、模型路由、提示词管理、群发、审计等一整套「可直接商业运营」的底座。
 
 ## 开源主旨
@@ -55,6 +55,8 @@
 - 工具调用：搜索 MCP、沙箱命令、逆向工具等（可在配置里开关）
 - 频道门槛（可选）、群发、公告总结
 - 上下文管理、会话模式（系统提示词预设）、思考深度控制
+- 富文本消息：`sendRichMessage` 真表格 / 列表 / 代码块 / 复制按钮，失败自动回退 HTML 键盘
+- VIP 会员：VIP / SVIP 套餐、连续包月（自动续费 + 违约处理）、5 小时 / 周 / 月额度窗口、优惠券
 
 **管理端（`admin.py` + `adminweb.py`）**
 
@@ -62,6 +64,14 @@
 - 模型目录 / 渠道维护、价格同步、提示词在线编辑（热加载）
 - Web 管理台（`webadmin/`）：Telegram WebApp Mini App，Telegram initData HMAC 鉴权，只放行管理员
 - 数据看板、审计日志（`admin_audit`）、工单系统
+
+**Mini App 小程序（`mahiro_*`）**
+
+- 任务中心（`mahiro_tasks.py` + `mahiro_taskapp.html`）：管理员发布任务（积分奖励、名额、链接、审核方式、任务配图），用户提交文字 / 截图 / 视频凭证；自动审核（答案匹配）或人工审核，通过后自动发积分
+- 真寻 AI 生图（`mahiro_image.py` + `mahiro_imageapp.html`）：文生图 / 图生图，按「清晰度 × 比例」扣积分，保留生成历史
+- 用户中心（`mahiro_center.py` + `mahiro_centerapp.html`）：积分与用量、充值、VIP 套餐、邀请、工单
+- 客户端接口（`mahiro_chat.py`）：`/mahiro/v1/chat/completions`（OpenAI 兼容）、`/mahiro/v1/channels`、`/mahiro/v1/me`
+- 登录授权（`mahiro_auth.py`）：TG 机器人验证码登录 / Telegram initData → `X-Mahiro-Token`
 
 **商业化底座**
 
@@ -80,6 +90,15 @@
 | `adminweb.py` | 管理台 Web 后端（aiohttp，默认 127.0.0.1:8199） |
 | `webadmin/` | 管理台前端（Telegram Mini App 静态页面） |
 | `webapp/` | 上传页静态页面 |
+| `mahiro_tasks.py` | 任务中心后端（发布 / 提交 / 审核 / 凭证上传） |
+| `mahiro_taskapp.html` | 任务中心小程序前端 |
+| `mahiro_image.py` | 生图小程序后端（文生图 / 图生图，按清晰度 × 比例计费） |
+| `mahiro_imageapp.html` | 生图小程序前端 |
+| `mahiro_center.py` / `mahiro_centerapp.html` | 用户中心小程序（积分 / 充值 / VIP / 邀请 / 工单） |
+| `mahiro_chat.py` | 客户端用 OpenAI 兼容对话接口（`/mahiro/v1/chat/completions`） |
+| `mahiro_auth.py` | Mini App 登录授权（验证码 / Telegram initData → token） |
+| `mahiro_taskapp_vue.js` / `mahiro_taskapp_tg.js` | 小程序共用 Vue / Telegram 辅助脚本 |
+| `mahiro_imageapp_logo.jpg` / `mahiro_centerapp_logo.png` | 小程序 logo |
 | `llm.py` | OpenAI 兼容流式客户端（function calling / 拒答识别） |
 | `storage.py` | SQLite 存储层（用户 / 积分 / 历史 / 订单 / 兑换码…） |
 | `tools.py` | 工具调用层（搜索 MCP、沙箱命令、逆向工具） |
@@ -194,6 +213,8 @@ location / { proxy_pass http://127.0.0.1:8199; }
 | `model_catalog` | 可选：模型目录（每条的 `routes` 指定渠道 + 上游模型名 + 权重） |
 | `model_pricing` | 可选：按 token 计费的价格表（缺省用内置默认价） |
 | `credits` | 积分体系：注册送分、每轮 / 工具 / 长上下文扣分、价格 |
+| `vip` | VIP 会员：套餐 `plans`、额度窗口、自动续费宽限 / 违约、优惠券 |
+| `image_gen` | 生图：`enabled`、上游 `api_base` / `api_key` / `model`、`cost`、`prices`（清晰度 × 比例定价）、`min_days`（新号门槛） |
 | `checkin` / `invite` | 签到奖励 / 邀请返佣（可关） |
 | `channel_gate` | 频道门槛（可选；`enabled: true` 才启用） |
 | `db` / `log` | SQLite 数据库路径与日志路径 |
@@ -235,7 +256,8 @@ journalctl -u wbbot2 -f             # 看日志（或 tail -f /opt/wbbot2/data/b
 
 `bot.db` 是 SQLite（WAL）。主要表：`users`、`daily`、`chats`、`history`、`credit_log`、
 `orders`、`redeem`、`checkin`、`invite_*`、`tickets`、`modes`、`admin_audit`、
-`usage_log`、`billing_log`。
+`usage_log`、`billing_log`、`mahiro_tokens`、`mahiro_tasks`、`mahiro_task_subs`、
+`mahiro_task_media`、`mahiro_image_gen`。
 
 备份建议停写后用 `sqlite3 bot.db ".backup backup.db"` 做一致性快照（或连同 `-wal`、`-shm` 一起打包）。
 
@@ -249,6 +271,7 @@ journalctl -u wbbot2 -f             # 看日志（或 tail -f /opt/wbbot2/data/b
 - **一直「正在处理…」**：上游超时或额度问题；看 `data/bot.log` 的请求错误。
 - **管理端 Bot 不回话**：确认 `admin_bot.token` 已填、`owner_ids` 包含你的数字 ID，重启 `wbbot2admin`。
 - **管理台白屏 / 打不开**：确认 `adminweb` 在 127.0.0.1:8199 监听、`admin_web.url` 填的是 HTTPS 地址、nginx 反代正确；Mini App 只能 HTTPS 打开。
+- **小程序（任务中心 / 生图 / 用户中心）打不开**：Mini App 只能 HTTPS 打开，把 `/mahiro/` 反代到用户端内嵌 HTTP 服务（`http.port`，示例 8198）。
 - **积分不扣 / 不涨**：看 `config.credits` 和数据库里 `users.credits`、`credit_log`。
 - **支付不到账**：确认 `notify_url` 是公网 HTTPS、支付平台白名单包含该域名，看 `orders` 表状态。
 - **加模型**：在管理端「模型目录」加一条（渠道 + 上游模型名 + 权重），或直接改 `config.json` 的 `model_whitelist` / `channels`。
