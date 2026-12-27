@@ -100,6 +100,7 @@ It works with any OpenAI-compatible API (official APIs, New API, One API, self-h
 | `mahiro_taskapp_vue.js` / `mahiro_taskapp_tg.js` | Shared Vue / Telegram helper scripts for the Mini Apps |
 | `mahiro_imageapp_logo.jpg` / `mahiro_centerapp_logo.png` | Mini App logos |
 | `llm.py` | OpenAI-compatible streaming client (function calling / refusal detection) |
+| `apikey.py` | OpenAI-compatible API server (API keys + `/v1/chat/completions`) |
 | `storage.py` | SQLite storage layer (users / credits / history / orders / redeem codes...) |
 | `tools.py` | Tool-calling layer (search MCP, sandbox commands, reverse-engineering tools) |
 | `channels.py` / `chanpool.py` / `modelcat.py` | Channels, model pool and billing routing |

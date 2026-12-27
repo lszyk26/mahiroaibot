@@ -100,6 +100,7 @@
 | `mahiro_taskapp_vue.js` / `mahiro_taskapp_tg.js` | 小程序共用 Vue / Telegram 辅助脚本 |
 | `mahiro_imageapp_logo.jpg` / `mahiro_centerapp_logo.png` | 小程序 logo |
 | `llm.py` | OpenAI 兼容流式客户端（function calling / 拒答识别） |
+| `apikey.py` | OpenAI 兼容接口服务（API Key 管理 + `/v1/chat/completions`） |
 | `storage.py` | SQLite 存储层（用户 / 积分 / 历史 / 订单 / 兑换码…） |
 | `tools.py` | 工具调用层（搜索 MCP、沙箱命令、逆向工具） |
 | `channels.py` / `chanpool.py` / `modelcat.py` | 渠道、模型池与计费路由 |
