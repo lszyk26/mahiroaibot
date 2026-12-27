@@ -114,6 +114,17 @@ def cn_day(ts):
     return tb.fmt(int(ts))
 
 
+def md_table(head, rows):
+    """markdown 表格（rich message 真表格）：表头 + 分隔行 + 数据行。"""
+    def _c(x):
+        return str(x).replace("|", "｜").replace("\n", " ").strip()
+    out = ["| " + " | ".join(_c(x) for x in head) + " |",
+           "|" + "|".join(":---" for _ in head) + "|"]
+    for r in rows:
+        out.append("| " + " | ".join(_c(x) for x in r) + " |")
+    return "\n".join(out)
+
+
 class AdminBot(ChanPoolMixin):
     CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
@@ -301,6 +312,25 @@ class AdminBot(ChanPoolMixin):
             p["parse_mode"] = "HTML"
         return await self.call("editMessageText", **p)
 
+    async def send_rich(self, chat_id, md, kb=None):
+        """rich message（真表格 / 真列表）；不支持时退回纯文本。"""
+        p = {"chat_id": chat_id, "rich_message": {"markdown": md}}
+        if kb:
+            p["reply_markup"] = kb
+        r = await self.call("sendRichMessage", **p)
+        if r is None:
+            return await self.send(chat_id, md, kb=kb, html_mode=False)
+        return (r or {}).get("message_id")
+
+    async def edit_rich(self, chat_id, mid, md, kb=None):
+        p = {"chat_id": chat_id, "message_id": mid,
+             "rich_message": {"markdown": md},
+             "reply_markup": kb or {"inline_keyboard": []}}
+        r = await self.call("editMessageText", **p)
+        if r is None:
+            return await self.edit(chat_id, mid, md, kb=kb, html_mode=False)
+        return r
+
     async def answer(self, cq, text="｜"):
         await self.call("answerCallbackQuery", callback_query_id=cq["id"], text=text)
 
@@ -440,22 +470,22 @@ class AdminBot(ChanPoolMixin):
         per = 6
         rows, total = self.tickets.page(status, page, per)
         c = self.tickets.counts()
-        lines = ["<b>工单</b>  待处理 %d ｜ 处理中 %d ｜ 已解决 %d ｜ 已关闭 %d"
-                 % (c["open"], c["processing"], c["resolved"], c["closed"]), ""]
-        if not rows:
-            lines.append("这一栏是空的。")
+        head = ("**工单**\n\n待处理 %d ｜ 处理中 %d ｜ 已解决 %d ｜ 已关闭 %d"
+                % (c["open"], c["processing"], c["resolved"], c["closed"]))
         btns = []
+        _trows = []
         for r in rows:
             u = self.store.get_user(int(r["uid"])) or {}
             nm = str((u.get("first_name") or u.get("username") or "") if u else "")[:10]
-            lines.append("#%d ｜ %s ｜ %s ｜ %s ｜ %d %s ｜ %s"
-                         % (r["id"], tkmod.status_name(r["status"]), tkmod.tag_name(r["tag"]),
-                            tkmod.priority_name(r["priority"]),
-                            int(r["uid"]), nm,
-                            tb.fmt(r["created_at"] or 0)))
+            _trows.append((r["id"], tkmod.status_name(r["status"]), tkmod.tag_name(r["tag"]),
+                           tkmod.priority_name(r["priority"]),
+                           "%d %s" % (int(r["uid"]), nm),
+                           tb.fmt(r["created_at"] or 0)))
             btns.append([{"text": "#%d %s ｜ %s" % (r["id"], tkmod.tag_name(r["tag"]),
                                                    tkmod.status_name(r["status"])),
                           "callback_data": "tk:v:%d" % r["id"]}])
+        txt = (head + "\n\n" + md_table(["#", "状态", "标签", "优先级", "用户", "时间"], _trows)
+               if _trows else head + "\n\n这一栏是空的。")
         nav = []
         for k, label in (("open", "待处理"), ("processing", "处理中"),
                          ("resolved", "已解决"), ("closed", "已关闭")):
@@ -463,7 +493,7 @@ class AdminBot(ChanPoolMixin):
                         "callback_data": "tk:l:%s:0" % k})
         btns.append(nav)
         btns.append([{"text": "返回", "callback_data": "a:home"}])
-        return "\n".join(lines), self.kb(btns)
+        return txt, self.kb(btns)
 
     def tk_detail(self, tid):
         row = self.tickets.get(tid)
@@ -496,7 +526,7 @@ class AdminBot(ChanPoolMixin):
             _, status, page = sub.split(":")
             txt, kb = self.tk_list(status, int(page or 0))
             await self.answer(cq, "工单")
-            return await self.edit(chat_id, mid, txt, kb=kb)
+            return await self.edit_rich(chat_id, mid, txt, kb=kb)
         if sub.startswith("v:"):
             tid = int(sub[2:])
             txt, kb = self.tk_detail(tid)
@@ -561,58 +591,51 @@ class AdminBot(ChanPoolMixin):
         pend = self.one("SELECT COUNT(*) FROM orders WHERE status='pending'")
         rate = (o_paid * 100.0 / o_today) if o_today else 0
         avg = (income / o_paid) if o_paid else 0
-        return ("<b>运营概览</b>\n\n"
-                "<b>用户</b>\n"
-                "总数 <b>%d</b>\n"
-                "封禁 <b>%d</b>\n"
-                "余额总量 <b>%d</b> 积分\n\n"
-                "<b>今日</b>\n"
-                "新增用户 <b>%d</b>（昨日 %d）\n"
-                "活跃用户 <b>%d</b>（昨日 %d）\n"
-                "模型调用 <b>%d</b> 次\n\n"
-                "<b>今日收款</b>\n"
-                "新建订单 <b>%d</b>\n"
-                "成交 <b>%d</b>\n"
-                "转化率 <b>%.0f%%</b>\n"
-                "收入 <b>%.2f</b> 元（昨日 %.2f）\n"
-                "客单价 <b>%.2f</b> 元\n"
-                "待支付 <b>%d</b> 单"
-                % (users, banned, bal, new_today, new_yday, act_today, act_yday, calls,
-                   o_today, o_paid, rate, income, income_y, avg, pend))
+        rows = [
+            ("用户总数", "%d" % users),
+            ("封禁", "%d" % banned),
+            ("余额总量", "%d 积分" % bal),
+            ("今日新增", "%d（昨日 %d）" % (new_today, new_yday)),
+            ("今日活跃", "%d（昨日 %d）" % (act_today, act_yday)),
+            ("模型调用", "%d 次" % calls),
+            ("新建订单", "%d" % o_today),
+            ("成交", "%d" % o_paid),
+            ("转化率", "%.0f%%" % rate),
+            ("收入", "%.2f 元（昨日 %.2f）" % (income, income_y)),
+            ("客单价", "%.2f 元" % avg),
+            ("待支付", "%d 单" % pend),
+        ]
+        return "**运营概览**\n\n" + md_table(["指标", "数值"], rows)
 
     def board(self):
         now = int(time.time())
         day0 = tb.cn_day_start()
-        lines = ["<b>数据看板</b>", "", "<b>近 7 日</b>"]
-        _rows7 = []
+        out = ["**数据看板**"]
+        _r7 = []
         for i in range(6, -1, -1):
             s = day0 - i * 86400
             e = s + 86400
             calls = self.one("SELECT COUNT(*) FROM usage_log WHERE ts>=? AND ts<?", s, e)
             inc = self.one("SELECT COALESCE(SUM(money),0) FROM orders WHERE paid_at>=? AND paid_at<?", s, e)
             newu = self.one("SELECT COUNT(*) FROM users WHERE created_at>=? AND created_at<?", s, e)
-            _rows7.append("%s  调用 %3d  新增 %2d  收入 %6.2f 元"
-                          % (tb.fmt(s, "%m-%d"), calls, newu, inc))
-        lines.append("<pre>%s</pre>" % "\n".join(_rows7))
-        lines.append("")
-        lines.append("<b>今日消耗榜</b>")
+            _r7.append((tb.fmt(s, "%m-%d"), calls, newu, "%.2f 元" % inc))
+        out.append("**近 7 日**\n\n" + md_table(["日期", "调用", "新增", "收入"], _r7))
         rows = self.q("SELECT user_id, SUM(-delta) n FROM credit_log WHERE delta<0 AND ts>=? "
                       "GROUP BY user_id ORDER BY n DESC LIMIT 5", day0).fetchall()
         if rows:
-            for r in rows:
-                lines.append("用户 %d ｜ 消耗 %d 积分" % (int(r["user_id"]), int(r["n"])))
+            out.append("**今日消耗榜**\n\n" + md_table(
+                ["用户", "消耗"], [(int(r["user_id"]), "%d 积分" % int(r["n"])) for r in rows]))
         else:
-            lines.append("暂无消耗记录")
-        lines.append("")
-        lines.append("<b>模型使用分布（今日）</b>")
+            out.append("**今日消耗榜**\n\n暂无消耗记录")
         rows = self.q("SELECT model, COUNT(*) n FROM usage_log WHERE ts>=? "
                       "GROUP BY model ORDER BY n DESC LIMIT 5", day0).fetchall()
         if rows:
-            for r in rows:
-                lines.append("%s ｜ %d 次" % (r["model"] or "未记录", int(r["n"])))
+            out.append("**模型使用分布（今日）**\n\n" + md_table(
+                ["模型", "调用次数"],
+                [(r["model"] or "未记录", "%d 次" % int(r["n"])) for r in rows]))
         else:
-            lines.append("暂无调用记录")
-        return "\n".join(lines)
+            out.append("**模型使用分布（今日）**\n\n暂无调用记录")
+        return "\n\n".join(out)
 
     def user_text(self, uid):
         u = self.store.get_user(uid)
@@ -659,9 +682,9 @@ class AdminBot(ChanPoolMixin):
         total = self.one("SELECT COUNT(*) FROM users" + where, *args)
         rows = self.q("SELECT * FROM users" + where + " ORDER BY last_seen DESC LIMIT ? OFFSET ?",
                       *args, per, page * per).fetchall()
-        title = "<b>用户管理</b>\n共 %d 人" % total
+        title = "**用户管理**\n\n共 %d 人" % total
         if kw:
-            title += "\n筛选：%s" % html.escape(kw)
+            title += "\n\n筛选：%s" % kw
         lines = [title, ""]
         if not rows:
             lines.append("没有匹配的用户。")
@@ -669,13 +692,10 @@ class AdminBot(ChanPoolMixin):
         for r in rows:
             _fn = str(r["first_name"] or "—")[:16]
             _un = ("@" + str(r["username"])) if r["username"] else "@无用户名"
-            _urows.append("%s %d  %d 分  %s  %s  %s"
-                          % ("封" if r["banned"] else "正", int(r["user_id"]),
-                             int(r["credits"] or 0),
-                             html.escape(_fn), html.escape(_un)[:18],
-                             cn_day(r["last_seen"])))
+            _urows.append(("封" if r["banned"] else "正", int(r["user_id"]),
+                           int(r["credits"] or 0), _fn, _un[:18], cn_day(r["last_seen"])))
         if _urows:
-            lines.append("<pre>%s</pre>" % "\n".join(_urows))
+            lines.append(md_table(["状态", "UID", "积分", "昵称", "用户名", "最近"], _urows))
         btns = []
         for r in rows:
             _nm = str(r["first_name"] or r["username"] or "").strip()[:12] or "无名"
@@ -697,15 +717,14 @@ class AdminBot(ChanPoolMixin):
     def orders_text(self, rows, title="订单"):
         if not rows:
             return "没有符合条件的订单。"
-        lines = ["<b>%s</b>（%d 条）" % (title, len(rows)), ""]
         _orows = []
         for o in rows:
-            _orows.append("%s\n  %d 分  %.2f 元  %s  用户 %d  %s"
-                          % (o["out_trade_no"], int(o["credits"] or 0), float(o["money"] or 0),
-                             ORDER_CN.get(o["status"], o["status"]), int(o["uid"]),
-                             cn_day(o["created_at"])))
-        lines.append("<pre>%s</pre>" % "\n".join(_orows))
-        return "\n".join(lines)
+            _orows.append((o["out_trade_no"], "%d 分" % int(o["credits"] or 0),
+                           "%.2f 元" % float(o["money"] or 0),
+                           ORDER_CN.get(o["status"], o["status"]),
+                           int(o["uid"]), cn_day(o["created_at"])))
+        return ("**%s**（%d 条）\n\n" % (title, len(rows))
+                + md_table(["单号", "积分", "金额", "状态", "用户", "时间"], _orows))
 
     def order_detail(self, no):
         o = self.store.get_order(no)
@@ -760,7 +779,7 @@ class AdminBot(ChanPoolMixin):
         return text, self.kb(btns)
 
     async def svc_text(self):
-        out = ["<b>服务监控</b>"]
+        _srows = []
         for unit, label in (("wbbot2", "聊天机器人"), ("wbbot2admin", "管理端"), ("nginx", "网站服务")):
             st = "unknown"
             try:
@@ -771,8 +790,9 @@ class AdminBot(ChanPoolMixin):
                 st = (b.decode().strip() or "unknown")
             except Exception:
                 pass
-            out.append("%s（%s）：<b>%s</b>" % (label, unit, STATE_CN.get(st, st)))
-        out.append("系统已运行：%s" % cn_uptime())
+            _srows.append(("%s（%s）" % (label, unit), STATE_CN.get(st, st)))
+        out = ["**服务监控**", md_table(["服务", "状态"], _srows),
+               "系统已运行：%s" % cn_uptime()]
         try:
             du = subprocess.check_output(["df", "-h", "/"], text=True).split("\n")[1].split()
             out.append("磁盘占用：已用 %s，共 %s，占比 %s" % (du[2], du[1], du[4]))
@@ -801,7 +821,7 @@ class AdminBot(ChanPoolMixin):
                     pass
         ep = self.cfg.get("epay") or {}
         out.append("支付上游：%s（商户 %s）" % (ep.get("api"), ep.get("pid")))
-        return "\n".join(out)
+        return "\n\n".join(out)
 
     async def pay_text(self):
         async with aiohttp.ClientSession() as s:
@@ -1120,10 +1140,9 @@ class AdminBot(ChanPoolMixin):
         n = self.one("SELECT COUNT(*) FROM cast_fail WHERE cast_id=?", cid)
         if not rows:
             return "任务 #%d 没有失败记录。" % cid
-        out = ["任务 #%d 失败明细（共 %d 条，显示前 %d 条）" % (cid, n, len(rows)), ""]
-        for r in rows:
-            out.append("%d ｜ %s" % (int(r["uid"]), (r["err"] or "")[:120]))
-        return "\n".join(out)
+        return ("**任务 #%d 失败明细**（共 %d 条，显示前 %d 条）\n\n" % (cid, n, len(rows))
+                + md_table(["用户", "错误"],
+                           [(int(r["uid"]), (r["err"] or "")[:120]) for r in rows]))
 
     def cast_panel_text(self):
         all_n = self.one("SELECT COUNT(*) FROM users WHERE banned=0")
@@ -1131,22 +1150,22 @@ class AdminBot(ChanPoolMixin):
                          int(time.time()) - 30 * 86400)
         paid_n = self.one("SELECT COUNT(DISTINCT uid) FROM orders WHERE status='paid'")
         dead_n = self.store.cast_dead_count()
-        lines = ["<b>群发通知</b>", "",
-                 "全部用户：%d 人" % all_n,
-                 "近 30 天活跃：%d 人" % act_n,
-                 "付过费的用户：%d 人" % paid_n,
-                 "不可达（从没给聊天机器人发过消息，自动跳过）：%d 人" % dead_n, "",
+        parts = ["**群发通知**",
+                 md_table(["范围", "人数"], [
+                     ("全部用户", "%d 人" % all_n),
+                     ("近 30 天活跃", "%d 人" % act_n),
+                     ("付过费的用户", "%d 人" % paid_n),
+                     ("不可达（自动跳过）", "%d 人" % dead_n),
+                 ]),
                  "选一个范围，再发正文。正文可以是文字，也可以直接发图片或文件。"]
         open_rows = self.q("SELECT id,state,total,offset FROM cast_log WHERE state IN"
                            " ('pending','running','paused') ORDER BY id DESC LIMIT 3").fetchall()
         if open_rows:
-            lines.append("")
-            lines.append("<b>未完成任务</b>")
-            for r in open_rows:
-                lines.append("#%d ｜ %s ｜ %d/%d" % (int(r["id"]),
-                             CAST_STATE_CN.get(r["state"], r["state"]),
-                             int(r["offset"] or 0), int(r["total"] or 0)))
-        return "\n".join(lines)
+            parts.append("**未完成任务**\n\n" + md_table(
+                ["#", "状态", "进度"],
+                [(int(r["id"]), CAST_STATE_CN.get(r["state"], r["state"]),
+                  "%d/%d" % (int(r["offset"] or 0), int(r["total"] or 0))) for r in open_rows]))
+        return "\n\n".join(parts)
 
     def cast_panel_kb(self):
         rows = [
@@ -1171,15 +1190,13 @@ class AdminBot(ChanPoolMixin):
         rows = self.q("SELECT * FROM cast_log ORDER BY id DESC LIMIT 10").fetchall()
         if not rows:
             return "还没有群发记录。"
-        out = ["群发历史 ｜ 最近 10 条", ""]
-        for r in rows:
-            out.append("#%d ｜ %s ｜ %s ｜ %d/%d ｜ 成功 %d 失败 %d ｜ %s" % (
-                int(r["id"]), CAST_SCOPE_CN.get(r["scope"], r["scope"]),
-                CAST_STATE_CN.get(r["state"], r["state"]),
-                int(r["offset"] or 0), int(r["total"] or 0),
-                int(r["ok"] or 0), int(r["fail"] or 0),
-                tb.fmt(int(r["created_at"] or 0))))
-        return "\n".join(out)
+        _hrs = [(int(r["id"]), CAST_SCOPE_CN.get(r["scope"], r["scope"]),
+                 CAST_STATE_CN.get(r["state"], r["state"]),
+                 "%d/%d" % (int(r["offset"] or 0), int(r["total"] or 0)),
+                 int(r["ok"] or 0), int(r["fail"] or 0),
+                 tb.fmt(int(r["created_at"] or 0))) for r in rows]
+        return ("**群发历史**（最近 10 条）\n\n"
+                + md_table(["#", "范围", "状态", "进度", "成功", "失败", "时间"], _hrs))
 
     # ------------------------------------------------------------------ 轮询
     async def run(self):
@@ -1297,7 +1314,7 @@ class AdminBot(ChanPoolMixin):
         arg = arg.strip()
 
         if cmd in ("start", "panel"):
-            return await self.send(chat_id, self.overview(), kb=self.main_kb())
+            return await self.send_rich(chat_id, self.overview(), kb=self.main_kb())
         if cmd == "help":
             return await self.send(chat_id, HELP, kb=self.main_kb())
         if cmd in ("u", "user"):
@@ -1311,7 +1328,7 @@ class AdminBot(ChanPoolMixin):
                 u = self.store.get_user(int(arg))
                 return await self.send(chat_id, t, kb=self.user_kb(int(arg), u["banned"]))
             txt, kb = self.user_list(0, arg)
-            return await self.send(chat_id, txt, kb=kb)
+            return await self.send_rich(chat_id, txt, kb=kb)
         if cmd in ("credit", "addcredit"):
             parts = arg.split()
             if len(parts) != 2 or not parts[0].isdigit():
@@ -1328,7 +1345,7 @@ class AdminBot(ChanPoolMixin):
                                    % ("封禁" if cmd == "ban" else "解封", arg))
         if cmd == "orders":
             txt, kb = self.order_list("all", 0)
-            return await self.send(chat_id, txt, kb=kb)
+            return await self.send_rich(chat_id, txt, kb=kb)
         if cmd in ("order", "fix", "exp"):
             if not arg:
                 return await self.send(chat_id, "用法：<code>/order 单号</code>")
@@ -1352,19 +1369,20 @@ class AdminBot(ChanPoolMixin):
                 return await self.send(chat_id, "用法：<code>/code 积分 数量</code>")
             credits, cnt = int(parts[0]), min(50, int(parts[1]))
             codes = self.gen_codes(credits, cnt, actor=uid)
-            return await self.send(chat_id, "<b>已生成 %d 张</b>（每张 %d 积分）\n<pre>%s</pre>"
-                                   % (len(codes), credits, html.escape("\n".join(codes))),
-                                   kb=self.back("pay"))
+            return await self.send_rich(
+                chat_id, "**已生成 %d 张**（每张 %d 积分）\n\n" % (len(codes), credits)
+                + md_table(["兑换码", "积分"], [(c, credits) for c in codes]),
+                kb=self.back("pay"))
         if cmd == "paycheck":
             return await self.send(chat_id, await self.pay_text(), kb=self.back())
         if cmd in ("inv", "invite"):
-            return await self.send(chat_id, self.invite_text(), kb=self.invite_kb())
+            return await self.send_rich(chat_id, self.invite_text(), kb=self.invite_kb())
         if cmd == "cast":
             if not arg:
-                return await self.send(chat_id, self.cast_panel_text(), kb=self.cast_panel_kb())
+                return await self.send_rich(chat_id, self.cast_panel_text(), kb=self.cast_panel_kb())
             return await self.apply_pending(chat_id, uid, "cast_wait:all", 0, arg)
         if cmd == "svc":
-            return await self.send(chat_id, await self.svc_text(), kb=self.back())
+            return await self.send_rich(chat_id, await self.svc_text(), kb=self.back())
         if cmd == "restart":
             await self.send(chat_id, "正在重启聊天机器人…")
             await asyncio.create_subprocess_exec("systemctl", "restart", "wbbot2",
@@ -1609,20 +1627,19 @@ class AdminBot(ChanPoolMixin):
 
     def invite_text(self):
         g = self.store.invite_global_stat()
-        top = "\n".join("%d  %s  %d 人" % (int(t["inviter"]),
-                                            html.escape(str(t["first_name"] or t["username"] or "—"))[:12],
-                                            int(t["n"])) for t in g["top"]) or "暂无"
-        return ("<b>邀请数据</b>\n\n"
-                "有码用户 %d\n"
-                "绑定关系 %d\n"
-                "生效 %d\n"
-                "待激活 %d\n"
-                "核验中 %d\n"
-                "已作废 %d\n"
-                "待结算 %d 分\n"
-                "已发放 %d 分\n\n"
-                "<b>拉新榜</b>\n<pre>%s</pre>" % (g["codes"], g["rels"], g["active"], g["pending"],
-                                     g["frozen"], g["void"], g["locked"], g["settled"], top))
+        stats = md_table(["项目", "数值"], [
+            ("有码用户", g["codes"]), ("绑定关系", g["rels"]), ("生效", g["active"]),
+            ("待达标", g["pending"]), ("核验中", g["frozen"]), ("已作废", g["void"]),
+            ("待结算", "%d 分" % g["locked"]), ("已发放", "%d 分" % g["settled"]),
+        ])
+        if g["top"]:
+            top = md_table(["邀请人", "昵称", "人数"],
+                           [(int(t["inviter"]),
+                             str(t["first_name"] or t["username"] or "—")[:12],
+                             "%d 人" % int(t["n"])) for t in g["top"]])
+        else:
+            top = "暂无"
+        return ("**邀请数据**\n\n" + stats + "\n\n**拉新榜**\n\n" + top)
 
     def invite_kb(self):
         return self.kb([[{"text": "立即结算一次", "callback_data": "a:settle"}],
@@ -1644,20 +1661,17 @@ class AdminBot(ChanPoolMixin):
     def modes_text(self):
         rows = self.store.modes(limit=30)
         on = sum(1 for r in rows if int(r.get("enabled") or 0))
-        lines = ["<b>模式管理</b>",
-                 "共 %d 个，已上架 %d 个。" % (len(rows), on),
-                 "模式 = 一段系统提示词。用户启用后整段替换默认提示词（不合并），每轮生效。", ""]
+        head = ("**模式管理**\n\n共 %d 个，已上架 %d 个。\n\n"
+                "模式 = 一段系统提示词。用户启用后整段替换默认提示词（不合并），每轮生效。"
+                % (len(rows), on))
         if not rows:
-            lines.append("还没有模式，点「新增模式」建第一个。")
-        for m in rows:
-            lines.append("#%d %s ｜ %s ｜ %s ｜ %d 字 ｜ 用 %d 次"
-                         % (int(m["id"]),
-                            ("上架" if int(m.get("enabled") or 0) else "草稿"),
-                            html.escape(m.get("name") or ""),
-                            self.mode_price_cn(m),
-                            len(m.get("prompt") or ""),
-                            int(m.get("used") or 0)))
-        return "\n".join(lines)
+            return head + "\n\n还没有模式，点「新增模式」建第一个。"
+        _mrows = [("#%d" % int(m["id"]),
+                   "上架" if int(m.get("enabled") or 0) else "草稿",
+                   str(m.get("name") or ""), self.mode_price_cn(m),
+                   "%d 字" % len(m.get("prompt") or ""),
+                   "%d 次" % int(m.get("used") or 0)) for m in rows]
+        return head + "\n\n" + md_table(["#", "状态", "名称", "收费", "字数", "使用"], _mrows)
 
     def modes_kb(self):
         rows = [[{"text": "新增模式", "callback_data": "md:new"}]]
@@ -1760,7 +1774,7 @@ class AdminBot(ChanPoolMixin):
         _arg = sub.split(":", 1)[1] if ":" in sub else "0"
         if sub in ("l", ""):
             await self.answer(cq, "模式管理")
-            return await self.edit(chat_id, mid0, self.modes_text(), kb=self.modes_kb())
+            return await self.edit_rich(chat_id, mid0, self.modes_text(), kb=self.modes_kb())
         if sub == "new":
             self.pending[uid] = ("md_name", 0)
             await self.answer(cq, "第 1 步")
@@ -1832,7 +1846,7 @@ class AdminBot(ChanPoolMixin):
             _mid = int(_arg)
             self.store.mode_delete(_mid)
             await self.answer(cq, "已删除")
-            return await self.edit(chat_id, mid0, self.modes_text(), kb=self.modes_kb())
+            return await self.edit_rich(chat_id, mid0, self.modes_text(), kb=self.modes_kb())
         if sub.startswith("del:"):
             _mid = int(_arg)
             await self.answer(cq, "确认删除")
@@ -1851,7 +1865,7 @@ class AdminBot(ChanPoolMixin):
             return await self.edit(chat_id, mid0, "已把 %d 字发上来。" % len(body),
                                    kb=self.mode_detail_kb(_mid))
         await self.answer(cq, "未知操作")
-        return await self.edit(chat_id, mid0, self.modes_text(), kb=self.modes_kb())
+        return await self.edit_rich(chat_id, mid0, self.modes_text(), kb=self.modes_kb())
 
     async def on_callback(self, cq):
         chat_id = cq["message"]["chat"]["id"]
@@ -1877,13 +1891,13 @@ class AdminBot(ChanPoolMixin):
             return await self.tk_cb(chat_id, uid, cq, data[3:])
         if data in ("a:home", "a:ov"):
             await self.answer(cq, "面板")
-            return await self.edit(chat_id, mid, self.overview(), kb=self.main_kb())
+            return await self.edit_rich(chat_id, mid, self.overview(), kb=self.main_kb())
         if data == "a:help":
             await self.answer(cq, "用法")
             return await self.edit(chat_id, mid, HELP, kb=self.main_kb())
         if data == "a:board":
             await self.answer(cq, "看板")
-            return await self.edit(chat_id, mid, self.board(), kb=self.back())
+            return await self.edit_rich(chat_id, mid, self.board(), kb=self.back())
         if data == "a:search":
             self.pending[uid] = ("search", 0)
             await self.answer(cq, "发关键字")
@@ -1899,31 +1913,28 @@ class AdminBot(ChanPoolMixin):
             page = int(data[3:] or 0)
             txt, kb = self.user_list(page)
             await self.answer(cq, "第 %d 页" % (page + 1))
-            return await self.edit(chat_id, mid, txt, kb=kb)
+            return await self.edit_rich(chat_id, mid, txt, kb=kb)
         if data.startswith("ol:"):
             _, state, page = data.split(":")
             txt, kb = self.order_list(state, int(page))
             await self.answer(cq, "订单")
-            return await self.edit(chat_id, mid, txt, kb=kb)
+            return await self.edit_rich(chat_id, mid, txt, kb=kb)
         if data.startswith("bl:"):
             page = int(data[3:] or 0)
             per = 8
             total = self.one("SELECT COUNT(*) FROM users WHERE banned=1")
             rows = self.q("SELECT * FROM users WHERE banned=1 ORDER BY last_seen DESC "
                           "LIMIT ? OFFSET ?", per, page * per).fetchall()
-            lines = ["<b>封禁名单</b>\n共 %d 人" % total, ""]
+            lines = ["**封禁名单**\n\n共 %d 人" % total, ""]
             if not rows:
                 lines.append("当前没有封禁用户。")
             _brows = []
             for r in rows:
                 _un = ("@" + str(r["username"])) if r["username"] else "@无用户名"
-                _brows.append("%d  %s  %s  余额 %d  %s"
-                              % (int(r["user_id"]),
-                                 html.escape(str(r["first_name"] or "—"))[:12],
-                                 html.escape(_un)[:18],
-                                 int(r["credits"] or 0), cn_day(r["last_seen"])))
+                _brows.append((int(r["user_id"]), str(r["first_name"] or "—")[:12],
+                               _un[:18], int(r["credits"] or 0), cn_day(r["last_seen"])))
             if _brows:
-                lines.append("<pre>%s</pre>" % "\n".join(_brows))
+                lines.append(md_table(["UID", "昵称", "用户名", "余额", "最近"], _brows))
             btns = []
             for r in rows:
                 _nm = str(r["first_name"] or r["username"] or "").strip()[:12] or "无名"
@@ -1931,7 +1942,7 @@ class AdminBot(ChanPoolMixin):
                               "callback_data": "ab:%d" % int(r["user_id"])}])
             btns.append([{"text": "返回", "callback_data": "a:home"}])
             await self.answer(cq, "封禁名单")
-            return await self.edit(chat_id, mid, "\n".join(lines), kb=self.kb(btns))
+            return await self.edit_rich(chat_id, mid, "\n".join(lines), kb=self.kb(btns))
         if data == "a:pay":
             await self.answer(cq, "通道")
             return await self.edit(chat_id, mid, await self.pay_text(), kb=self.kb([
@@ -2038,14 +2049,15 @@ class AdminBot(ChanPoolMixin):
             await self.answer(cq, "%d 条" % len(rows))
             if not rows:
                 return await self.edit(chat_id, mid, "还没有兑换码。", kb=self.back("pay"))
-            lines = []
+            _crows = []
             for r in rows:
                 d = dict(r)
                 used = d.get("used_by")
-                lines.append("%s　%d 分　%s" % (d.get("code"), int(d.get("credits") or 0),
-                                                ("已被 %s 使用" % used) if used else "未使用"))
-            return await self.edit(chat_id, mid, "<pre>%s</pre>" % html.escape("\n".join(lines)),
-                                   kb=self.back("pay"))
+                _crows.append((d.get("code"), "%d 分" % int(d.get("credits") or 0),
+                               ("已被 %s 使用" % used) if used else "未使用"))
+            return await self.edit_rich(chat_id, mid,
+                                        md_table(["兑换码", "积分", "状态"], _crows),
+                                        kb=self.back("pay"))
         if data == "a:prompt":
             await self.answer(cq, "提示词")
             await self.edit(chat_id, mid, "<b>提示词</b>", kb=self.back())
@@ -2077,16 +2089,16 @@ class AdminBot(ChanPoolMixin):
             return
         if data == "a:inv":
             await self.answer(cq, "邀请")
-            return await self.edit(chat_id, mid, self.invite_text(), kb=self.invite_kb())
+            return await self.edit_rich(chat_id, mid, self.invite_text(), kb=self.invite_kb())
         if data == "a:settle":
             s1, v1 = await self.invite.settle_once()
             await self.answer(cq, "结算完成")
             return await self.edit(chat_id, mid,
-                                   "结算完成：入账 <b>%d</b> 条，作废 <b>%d</b> 条。" % (s1, v1),
+                                   "结算完成：生效 <b>%d</b> 条。" % s1,
                                    kb=self.back("inv"))
         if data == "a:svc":
             await self.answer(cq, "状态")
-            return await self.edit(chat_id, mid, await self.svc_text(), kb=self.kb([
+            return await self.edit_rich(chat_id, mid, await self.svc_text(), kb=self.kb([
                 [{"text": "重启聊天机器人", "callback_data": "a:restart"}],
                 [{"text": "最近日志", "callback_data": "a:log"},
                  {"text": "只看报错", "callback_data": "a:logerr"}],
@@ -2106,7 +2118,7 @@ class AdminBot(ChanPoolMixin):
                                    kb=self.back("svc"))
         if data == "a:cast":
             await self.answer(cq, "群发")
-            return await self.edit(chat_id, mid, self.cast_panel_text(), kb=self.cast_panel_kb())
+            return await self.edit_rich(chat_id, mid, self.cast_panel_text(), kb=self.cast_panel_kb())
         if data in ("a:castall", "a:castactive", "a:castpaid"):
             scope = {"a:castall": "all", "a:castactive": "active", "a:castpaid": "paid"}[data]
             self.pending[uid] = ("cast_wait:" + scope, 0)
@@ -2120,7 +2132,7 @@ class AdminBot(ChanPoolMixin):
         if data == "a:castcancel":
             self.pending.pop(uid, None)
             await self.answer(cq, "已取消")
-            return await self.edit(chat_id, mid, self.cast_panel_text(), kb=self.cast_panel_kb())
+            return await self.edit_rich(chat_id, mid, self.cast_panel_text(), kb=self.cast_panel_kb())
         if data == "a:castok":
             act, payload = self.pending.pop(uid, ("", ""))
             if not str(act).startswith("cast"):
@@ -2186,15 +2198,14 @@ class AdminBot(ChanPoolMixin):
         if data.startswith("a:castfail:"):
             cid = int(data.split(":")[-1])
             await self.answer(cq, "失败明细")
-            return await self.edit(chat_id, mid,
-                                   "<pre>%s</pre>" % html.escape(self.cast_fail_text(cid)),
-                                   kb=self.kb([[{"text": "补发失败名单", "callback_data": "a:castretry:%d" % cid}],
-                                               [{"text": "返回", "callback_data": "a:cast"}]]))
+            return await self.edit_rich(chat_id, mid, self.cast_fail_text(cid),
+                                        kb=self.kb([[{"text": "补发失败名单",
+                                                      "callback_data": "a:castretry:%d" % cid}],
+                                                    [{"text": "返回", "callback_data": "a:cast"}]]))
         if data == "a:casthist":
             await self.answer(cq, "历史")
-            return await self.edit(chat_id, mid,
-                                   "<pre>%s</pre>" % html.escape(self.cast_hist_text()),
-                                   kb=self.back("cast"))
+            return await self.edit_rich(chat_id, mid, self.cast_hist_text(),
+                                        kb=self.back("cast"))
 
         if data.startswith("u:"):
             target = int(data[2:])
@@ -2251,20 +2262,18 @@ class AdminBot(ChanPoolMixin):
             rows = self.store.credit_history(target, 20)
             if not rows:
                 return await self.answer(cq, "没有流水")
-            lines = ["%s　%+d　[%s]　余额 %d"
-                     % (cn_day(r["ts"]), r["delta"], r["reason"] or "—", r["balance"] or 0)
-                     for r in rows]
+            _rows = [(cn_day(r["ts"]), "%+d" % int(r["delta"]), r["reason"] or "—",
+                      r["balance"] or 0) for r in rows]
             await self.answer(cq, "流水")
-            return await self.edit(chat_id, mid,
-                                   "用户 <b>%d</b> 流水（余额 %d）：\n<pre>%s</pre>"
-                                   % (target, self.store.balance(target),
-                                      html.escape("\n".join(lines))), kb=self.back("user"))
+            md = ("**用户 %d 流水**（余额 %d）\n\n" % (target, self.store.balance(target))
+                  + md_table(["时间", "变动", "原因", "余额"], _rows))
+            return await self.edit_rich(chat_id, mid, md, kb=self.back("user"))
         if data.startswith("ao:"):
             target = int(data[3:])
             rows = self.store.orders_of(target, 10)
             await self.answer(cq, "订单")
-            return await self.edit(chat_id, mid, self.orders_text(rows, "用户 %d 的订单" % target),
-                                   kb=self.back("user"))
+            return await self.edit_rich(chat_id, mid, self.orders_text(rows, "用户 %d 的订单" % target),
+                                        kb=self.back("user"))
         if data.startswith("us:"):
             target = int(data[3:])
             self.pending[uid] = ("usermsg", target)
@@ -2303,12 +2312,13 @@ class AdminBot(ChanPoolMixin):
             await self.answer(cq, "%d 份" % len(baks))
             if not baks:
                 return await self.edit(chat_id, mid, "还没有备份。", kb=self.back("prompt"))
-            lines = ["%s　%6d 字节　%s" % (b["name"], b["size"], cn_dt(b["ts"])) for b in baks]
+            _brows = [(b["name"], "%d 字节" % b["size"], cn_dt(b["ts"])) for b in baks]
             rows = [[{"text": "回滚到 %s" % b["name"], "callback_data": "pbr:%s:%s" % (alias, b["name"])}]
                     for b in baks[:8]]
             rows.append([{"text": "返回", "callback_data": "p:%s" % alias}])
-            return await self.edit(chat_id, mid, "<pre>%s</pre>" % html.escape("\n".join(lines)),
-                                   kb=self.kb(rows))
+            return await self.edit_rich(chat_id, mid,
+                                        md_table(["备份名", "大小", "时间"], _brows),
+                                        kb=self.kb(rows))
         if data.startswith("pf:"):
             alias = data[3:]
             self.pending[uid] = ("pwrite:" + alias, 0)
@@ -2482,7 +2492,7 @@ class AdminBot(ChanPoolMixin):
                     u = self.store.get_user(int(text))
                     return await self.send(chat_id, t, kb=self.user_kb(int(text), u["banned"]))
             txt, kb = self.user_list(0, text)
-            return await self.send(chat_id, txt, kb=kb)
+            return await self.send_rich(chat_id, txt, kb=kb)
         if action == "findorder":
             t = self.order_detail(text)
             if not t:
@@ -2530,9 +2540,10 @@ class AdminBot(ChanPoolMixin):
                 return await self.send(chat_id, "格式不对，发「积分 数量」，例如 100 5")
             credits, cnt = int(parts[0]), min(50, int(parts[1]))
             codes = self.gen_codes(credits, cnt, actor=uid)
-            return await self.send(chat_id, "<b>已生成 %d 张</b>（每张 %d 积分）\n<pre>%s</pre>"
-                                   % (len(codes), credits, html.escape("\n".join(codes))),
-                                   kb=self.back("pay"))
+            return await self.send_rich(
+                chat_id, "**已生成 %d 张**（每张 %d 积分）\n\n" % (len(codes), credits)
+                + md_table(["兑换码", "积分"], [(c, credits) for c in codes]),
+                kb=self.back("pay"))
         if action == "usermsg":
             mid = await self.send(payload, text)
             return await self.send(chat_id, "已发送给用户 %d。" % payload if mid else "发送失败。",

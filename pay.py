@@ -6,9 +6,9 @@
 """易支付（ePay V1 接口）对接：下单 mapi.php + 主动查单 api.php + 回调验签。
 
 上游按支付方式分流（config.epay.alt.<type> 覆盖主通道，没配就回主通道）：
-  支付宝 -> https://mpay.0lt.top  pid=523935452（自建 MPAY V1）
-  微信   -> https://gxszf.yulingkj.com.cn  pid=1021（原易支付平台）
-mpay 的 mapi 返回 trade_no，查单只认 trade_no（按 out_trade_no 查会回「订单不存在」），
+  支付宝 -> https://pay.example.com  pid=<商户号>（易支付 V1）
+  微信   -> https://pay.example.com  pid=<商户号>（易支付 V1）
+上游 mapi 返回 trade_no，查单只认 trade_no（按 out_trade_no 查会回「订单不存在」），
 所以下单时把 out_trade_no -> (trade_no, 上游地址) 记在内存里，查单据此选上游。
 
 签名规则（标准 ePay）：

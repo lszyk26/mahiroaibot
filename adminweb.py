@@ -31,6 +31,9 @@ import aiohttp
 from aiohttp import web
 
 import timebase as tb
+import tickets as tkmod
+import channels as chmod
+import modelcat
 
 log = logging.getLogger("adminweb")
 
@@ -383,6 +386,24 @@ async def h_overview(request):
     paid_users30 = one(
         "SELECT COUNT(DISTINCT uid) FROM orders WHERE status='paid' AND paid_at>=?", start30)
 
+    # 生图（mahiro_image_gen）：多少人用过 / 今天用了多少
+    try:
+        ig_users = one("SELECT COUNT(DISTINCT user_id) FROM mahiro_image_gen")
+        ig_users_today = one(
+            "SELECT COUNT(DISTINCT user_id) FROM mahiro_image_gen WHERE created_at>=?", day0)
+        ig_users_yday = one(
+            "SELECT COUNT(DISTINCT user_id) FROM mahiro_image_gen WHERE created_at>=? AND created_at<?",
+            y0, day0)
+        ig_calls = one("SELECT COUNT(*) FROM mahiro_image_gen")
+        ig_calls_today = one(
+            "SELECT COUNT(*) FROM mahiro_image_gen WHERE created_at>=?", day0)
+        ig_calls_yday = one(
+            "SELECT COUNT(*) FROM mahiro_image_gen WHERE created_at>=? AND created_at<?",
+            y0, day0)
+    except Exception:
+        ig_users = ig_users_today = ig_users_yday = 0
+        ig_calls = ig_calls_today = ig_calls_yday = 0
+
     return _ok({
         "users": {"total": users, "banned": banned, "balance": balance,
                   "new_today": new_today, "new_yday": new_yday,
@@ -401,6 +422,9 @@ async def h_overview(request):
             "conv": round(int(paid_users30 or 0) * 100.0 / users, 1) if users else 0,
         },
         "top": top, "models": models,
+        "image": {"users": int(ig_users or 0), "users_today": int(ig_users_today or 0),
+                  "users_yday": int(ig_users_yday or 0), "calls": int(ig_calls or 0),
+                  "calls_today": int(ig_calls_today or 0), "calls_yday": int(ig_calls_yday or 0)},
         "server_time": int(time.time()),
     })
 
@@ -1434,6 +1458,539 @@ async def h_avatar(request):
         raise web.HTTPNotFound()
 
 
+
+# --------------------------------------------------------------------- 更多：工单 / 模式 / 灰度 / 渠道 / 号池 / 模型
+def _mask_key(s):
+    s = (s or "").strip()
+    if not s:
+        return "—"
+    if len(s) <= 14:
+        return s[:3] + "…" + s[-2:]
+    return s[:8] + "…" + s[-4:]
+
+
+def _plain_text(s):
+    s = re.sub(r"<br\s*/?>", "\n", s or "")
+    s = re.sub(r"<[^>]+>", "", s)
+    return html.unescape(s).strip()
+
+
+def _ticket_dict(bot, r):
+    u = bot.store.get_user(int(r["uid"])) or {}
+    return {
+        "id": int(r["id"]), "uid": int(r["uid"]),
+        "status": r["status"] or "open",
+        "status_cn": tkmod.status_name(r["status"]),
+        "tag": r["tag"] or "", "tag_cn": tkmod.tag_name(r["tag"]),
+        "priority": r["priority"] or "normal",
+        "priority_cn": tkmod.priority_name(r["priority"]),
+        "title": r["title"] or "",
+        "created_at": int(r["created_at"] or 0),
+        "updated_at": int(r["updated_at"] or 0),
+        "user_name": u.get("first_name") or u.get("username") or "",
+    }
+
+
+def _ticket_msgs(bot, tid):
+    out = []
+    for m in bot.tickets.msgs(tid):
+        media = tkmod._media(m["media"]) if m["media"] else []
+        out.append({"id": int(m["id"]), "role": m["role"] or "user",
+                    "body": m["body"] or "",
+                    "created_at": int(m["created_at"] or 0),
+                    "media": len(media)})
+    return out
+
+
+def _ticket_detail(bot, tid):
+    row = bot.tickets.get(tid)
+    if not row:
+        return None
+    u = bot.store.get_user(int(row["uid"])) or {}
+    return {"ticket": _ticket_dict(bot, row), "msgs": _ticket_msgs(bot, tid),
+            "user": {"user_id": int(row["uid"]),
+                     "first_name": u.get("first_name") or "",
+                     "username": u.get("username") or ""}}
+
+
+async def h_more(request):
+    """「更多」标签页的入口摘要。"""
+    bot = request.app["bot"]
+    cfg = bot.cfg
+    counts = bot.tickets.counts()
+    modes = bot.store.modes(limit=500)
+    g = cfg.get("official_gray") or {}
+    chs = chmod.channels(cfg)
+    return _ok({
+        "tickets": counts,
+        "modes": {"total": len(modes),
+                  "on": sum(1 for m in modes if int(m.get("enabled") or 0))},
+        "gray": {"enabled": bool(g.get("enabled")), "count": len(g.get("uids") or [])},
+        "channels": {"count": len(chs), "default": chmod.default_key(cfg)},
+        "models": {"count": sum(len(modelcat.all_models_of_channel(cfg, k)) for k in chs)},
+    })
+
+
+async def h_tickets(request):
+    bot = request.app["bot"]
+    status = (request.query.get("status") or "open").strip()
+    if status not in ("open", "processing", "resolved", "closed", "all"):
+        status = "open"
+    try:
+        page = max(0, int(request.query.get("page") or 0))
+    except (TypeError, ValueError):
+        page = 0
+    per = 20
+    rows, total = bot.tickets.page(status, page, per)
+    return _ok({"counts": bot.tickets.counts(), "status": status, "page": page,
+                "total": int(total), "rows": [_ticket_dict(bot, r) for r in rows]})
+
+
+async def h_ticket(request):
+    bot = request.app["bot"]
+    try:
+        tid = int(request.match_info["tid"])
+    except (TypeError, ValueError):
+        return _fail("工单号不对", 400)
+    d = _ticket_detail(bot, tid)
+    if not d:
+        return _fail("工单不存在", 404)
+    return _ok(d)
+
+
+async def h_ticket_reply(request):
+    bot = request.app["bot"]
+    tid = int(request.match_info["tid"])
+    body = await _body(request)
+    if body is None:
+        return _fail("请求格式错误", 400, "json")
+    text = (body.get("body") or "").strip()
+    if not text:
+        return _fail("回复内容为空", 400)
+    text = text[:4000]
+    row = bot.tickets.get(tid)
+    if not row:
+        return _fail("工单不存在", 404)
+    if (row["status"] or "") == "closed":
+        return _fail("工单已关闭，先重新打开再回复", 400, "closed")
+    bot.tickets.add_msg(tid, request["uid"], "admin", text)
+    if (row["status"] or "open") == "open":
+        bot.tickets.set_status(tid, "processing", request["uid"])
+    try:
+        await bot.notify_user(int(row["uid"]),
+                              "<b>工单 #%d 有新回复</b>\n%s" % (tid, html.escape(text)), tid)
+    except Exception:
+        log.warning("adminweb 工单回复通知失败 tid=%s", tid)
+    _audit(bot, request["uid"], "ticket_reply", "ticket:%d" % tid, text[:120],
+           _client_ip(request))
+    return _ok(_ticket_detail(bot, tid))
+
+
+async def h_ticket_status(request):
+    bot = request.app["bot"]
+    tid = int(request.match_info["tid"])
+    body = await _body(request) or {}
+    st = (body.get("status") or "").strip()
+    if st not in ("open", "processing", "resolved", "closed"):
+        return _fail("状态不对", 400)
+    row = bot.tickets.get(tid)
+    if not row:
+        return _fail("工单不存在", 404)
+    bot.tickets.set_status(tid, st, request["uid"])
+    if st == "resolved":
+        try:
+            await bot.notify_user(int(row["uid"]),
+                                  "工单 #%d 已标记解决。还有问题可以继续回复，或新开一单。" % tid, tid)
+        except Exception:
+            pass
+    elif st == "closed":
+        try:
+            await bot.notify_user(int(row["uid"]),
+                                  "工单 #%d 已关闭，不能再回复。要补充请新开一单。" % tid, tid)
+        except Exception:
+            pass
+    _audit(bot, request["uid"], "ticket_status", "ticket:%d" % tid, st, _client_ip(request))
+    return _ok(_ticket_detail(bot, tid))
+
+
+def _mode_price_cn(m):
+    t = m.get("price_type") or "free"
+    v = float(m.get("price_value") or 0)
+    if t == "points":
+        return "按次 %g 积分" % v
+    if t == "multiplier":
+        return "计费 ×%g" % v
+    return "免费"
+
+
+def _mode_dict(m, full=False):
+    d = {"id": int(m["id"]), "name": m.get("name") or "",
+         "intro": m.get("intro") or "",
+         "enabled": bool(int(m.get("enabled") or 0)),
+         "price_type": m.get("price_type") or "free",
+         "price_value": float(m.get("price_value") or 0),
+         "used": int(m.get("used") or 0),
+         "updated_at": int(m.get("updated_at") or 0),
+         "prompt_len": len(m.get("prompt") or "")}
+    d["price_cn"] = _mode_price_cn(m)
+    if full:
+        d["prompt"] = m.get("prompt") or ""
+    return d
+
+
+async def h_modes(request):
+    bot = request.app["bot"]
+    rows = bot.store.modes(limit=200)
+    out = [_mode_dict(m) for m in rows]
+    return _ok({"rows": out, "total": len(out),
+                "on": sum(1 for m in out if m["enabled"])})
+
+
+async def h_modes_create(request):
+    bot = request.app["bot"]
+    body = await _body(request)
+    if body is None:
+        return _fail("请求格式错误", 400, "json")
+    name = (body.get("name") or "").strip()[:40]
+    if not name:
+        return _fail("名字不能为空", 400)
+    mid = bot.store.mode_add(name, "", "", "free", 0, 0)
+    _audit(bot, request["uid"], "mode_create", "mode:%d" % mid, name, _client_ip(request))
+    return _ok({"mode": _mode_dict(bot.store.mode_get(mid), full=True)})
+
+
+async def h_mode(request):
+    bot = request.app["bot"]
+    m = bot.store.mode_get(int(request.match_info["mid"]))
+    if not m:
+        return _fail("模式不存在", 404)
+    return _ok({"mode": _mode_dict(m, full=True)})
+
+
+async def h_mode_update(request):
+    bot = request.app["bot"]
+    mid = int(request.match_info["mid"])
+    m = bot.store.mode_get(mid)
+    if not m:
+        return _fail("模式不存在", 404)
+    body = await _body(request)
+    if body is None:
+        return _fail("请求格式错误", 400, "json")
+    kw = {}
+    if "name" in body:
+        name = (body.get("name") or "").strip()[:40]
+        if not name:
+            return _fail("名字不能为空", 400)
+        kw["name"] = name
+    if "intro" in body:
+        kw["intro"] = (body.get("intro") or "").strip()[:200]
+    if "prompt" in body:
+        kw["prompt"] = (body.get("prompt") or "")
+    if "price_type" in body:
+        pt = (body.get("price_type") or "free").strip()
+        if pt not in ("free", "points", "multiplier"):
+            return _fail("收费方式不对", 400)
+        kw["price_type"] = pt
+    if "price_value" in body:
+        try:
+            kw["price_value"] = max(0.0, float(body.get("price_value") or 0))
+        except (TypeError, ValueError):
+            return _fail("价格要是数字", 400)
+    if not kw:
+        return _fail("没有要改的内容", 400)
+    bot.store.mode_update(mid, **kw)
+    _audit(bot, request["uid"], "mode_update", "mode:%d" % mid,
+           ",".join(kw.keys()), _client_ip(request))
+    return _ok({"mode": _mode_dict(bot.store.mode_get(mid), full=True)})
+
+
+async def h_mode_toggle(request):
+    bot = request.app["bot"]
+    mid = int(request.match_info["mid"])
+    m = bot.store.mode_get(mid)
+    if not m:
+        return _fail("模式不存在", 404)
+    on = not bool(int(m.get("enabled") or 0))
+    bot.store.mode_update(mid, enabled=1 if on else 0)
+    _audit(bot, request["uid"], "mode_toggle", "mode:%d" % mid,
+           "上架" if on else "下架", _client_ip(request))
+    return _ok({"mode": _mode_dict(bot.store.mode_get(mid), full=True)})
+
+
+async def h_mode_delete(request):
+    bot = request.app["bot"]
+    mid = int(request.match_info["mid"])
+    m = bot.store.mode_get(mid)
+    if not m:
+        return _fail("模式不存在", 404)
+    bot.store.mode_delete(mid)
+    _audit(bot, request["uid"], "mode_delete", "mode:%d" % mid,
+           m.get("name") or "", _client_ip(request))
+    return _ok({"deleted": mid})
+
+
+def _gray_payload(bot):
+    g = bot.cfg.get("official_gray") or {}
+    uids = []
+    for x in (g.get("uids") or []):
+        try:
+            uid = int(x)
+        except (TypeError, ValueError):
+            continue
+        u = bot.store.get_user(uid) or {}
+        uids.append({"uid": uid,
+                     "name": u.get("first_name") or u.get("username") or ""})
+    return {"enabled": bool(g.get("enabled")), "uids": uids}
+
+
+async def h_gray(request):
+    return _ok(_gray_payload(request.app["bot"]))
+
+
+async def h_gray_post(request):
+    bot = request.app["bot"]
+    body = await _body(request)
+    if body is None:
+        return _fail("请求格式错误", 400, "json")
+    act = (body.get("action") or "").strip()
+    g = bot.cfg.setdefault("official_gray", {"enabled": True, "uids": []})
+    g.setdefault("uids", [])
+    if act == "toggle":
+        g["enabled"] = not bool(g.get("enabled"))
+        detail = "开启" if g["enabled"] else "关闭"
+    elif act == "add":
+        raw = str(body.get("uids") or "")
+        got = [int(x) for x in raw.replace(",", " ").replace("，", " ").split() if x.isdigit()]
+        if not got:
+            return _fail("发数字 UID", 400)
+        cur = [int(x) for x in (g.get("uids") or [])]
+        add = 0
+        for x in got:
+            if x not in cur:
+                cur.append(x)
+                add += 1
+        g["uids"] = cur
+        g["enabled"] = True
+        detail = "加入 %d 个" % add
+    elif act == "remove":
+        try:
+            uid = int(body.get("uid") or 0)
+        except (TypeError, ValueError):
+            uid = 0
+        g["uids"] = [int(x) for x in (g.get("uids") or []) if int(x) != uid]
+        detail = "移除 %d" % uid
+    elif act == "clear":
+        g["uids"] = []
+        detail = "清空"
+    else:
+        return _fail("未知操作", 400)
+    bot.cfg["official_gray"] = g
+    bot.save_cfg()
+    try:
+        changed = await bot.reload_chat()
+    except Exception:
+        changed = "失败"
+    _audit(bot, request["uid"], "gray_" + act, "official_gray", detail, _client_ip(request))
+    out = _gray_payload(bot)
+    out["changed"] = changed
+    return _ok(out)
+
+
+async def h_channels(request):
+    bot = request.app["bot"]
+    cfg = bot.cfg
+    dft = chmod.default_key(cfg)
+    rows = []
+    for k, c in chmod.channels(cfg).items():
+        rows.append({
+            "key": k, "name": c.get("name") or k, "short": c.get("short") or "",
+            "api_base": c.get("api_base") or "",
+            "key_mask": _mask_key(c.get("api_key") or ""),
+            "ready": chmod.ready(cfg, k), "default": k == dft,
+            "disabled": bool(c.get("api_key_off")),
+            "billing": c.get("billing") or "rule",
+            "models": len(chmod.models_allowed(cfg, k)),
+            "desc": c.get("desc") or "",
+        })
+    return _ok({"default": dft, "rows": rows})
+
+
+def _channel_payload(bot, k):
+    cfg = bot.cfg
+    c = chmod.get(cfg, k)
+    if not c:
+        return None
+    seg = chmod.seg_of(cfg=cfg)
+    ms = []
+    for m in modelcat.all_models_of_channel(cfg, k):
+        e = modelcat.entry(cfg, m) or {}
+        p = None
+        try:
+            p = bot.store.probe_last(k, m)
+        except Exception:
+            p = None
+        probe = ""
+        if p:
+            probe = ("可用 %dms" % int(p["ms"] or 0)) if p["ok"] else "失败"
+        ms.append({"name": m, "enabled": bool(e.get("enabled", True)),
+                   "upstream": modelcat.upstream_of(cfg, k, m),
+                   "price": modelcat.price_line(cfg, k, m, seg).split("：", 1)[-1],
+                   "probe": probe})
+    dft = chmod.default_key(cfg)
+    return {
+        "channel": {
+            "key": k, "name": c.get("name") or k, "short": c.get("short") or "",
+            "api_base": c.get("api_base") or "",
+            "key_mask": _mask_key(c.get("api_key") or ""),
+            "ready": chmod.ready(cfg, k), "default": k == dft,
+            "disabled": bool(c.get("api_key_off")),
+            "billing": c.get("billing") or "rule",
+            "desc": c.get("desc") or "",
+        },
+        "models": ms, "peak": chmod.peak_note(cfg=cfg),
+    }
+
+
+async def h_channel(request):
+    bot = request.app["bot"]
+    d = _channel_payload(bot, request.match_info["key"])
+    if not d:
+        return _fail("渠道不存在", 404)
+    return _ok(d)
+
+
+async def h_channel_action(request):
+    bot = request.app["bot"]
+    k = request.match_info["key"]
+    cfg = bot.cfg
+    if not chmod.get(cfg, k):
+        return _fail("渠道不存在", 404)
+    body = await _body(request) or {}
+    act = (body.get("action") or "").strip()
+    if act == "default":
+        cfg["default_channel"] = k
+        bot.save_cfg()
+        changed = await bot.reload_chat()
+        _audit(bot, request["uid"], "channel_default", "channel:" + k, "设为默认",
+               _client_ip(request))
+        d = _channel_payload(bot, k) or {}
+        d["changed"] = changed
+        return _ok(d)
+    if act == "toggle":
+        chs = cfg.setdefault("channels", {})
+        cur = chs.get(k) or {}
+        if cur.get("api_key_off"):
+            cur["api_key"] = cur.pop("api_key_off")
+            detail = "恢复启用"
+        else:
+            if not (cur.get("api_key") or "").strip():
+                return _fail("这个渠道本来就没有密钥", 400)
+            cur["api_key_off"] = cur.get("api_key") or ""
+            cur["api_key"] = ""
+            detail = "停用"
+        chs[k] = cur
+        cfg["channels"] = chs
+        bot.save_cfg()
+        changed = await bot.reload_chat()
+        _audit(bot, request["uid"], "channel_toggle", "channel:" + k, detail,
+               _client_ip(request))
+        d = _channel_payload(bot, k) or {}
+        d["changed"] = changed
+        return _ok(d)
+    if act == "test":
+        try:
+            text = await bot.chan_test(k)
+        except Exception as e:
+            return _fail("测试失败：%s" % str(e)[:120], 500)
+        return _ok({"text": _plain_text(text)})
+    if act == "model_toggle":
+        m = (body.get("model") or "").strip()
+        if not m:
+            return _fail("缺模型名", 400)
+        cat = cfg.setdefault("model_catalog", {})
+        e = cat.get(m) or {"label": m, "routes": []}
+        e["enabled"] = not bool(e.get("enabled", True))
+        cat[m] = e
+        try:
+            modelcat.derive(cfg)
+        except Exception:
+            pass
+        bot.save_cfg()
+        changed = await bot.reload_chat()
+        _audit(bot, request["uid"], "model_toggle", "model:" + m,
+               "启用" if e["enabled"] else "停用", _client_ip(request))
+        d = _channel_payload(bot, k) or {}
+        d["changed"] = changed
+        return _ok(d)
+    return _fail("未知操作", 400)
+
+
+async def h_pool(request):
+    bot = request.app["bot"]
+    state = (request.query.get("state") or "all").strip()
+    try:
+        page = max(1, int(request.query.get("page") or 1))
+    except (TypeError, ValueError):
+        page = 1
+    q = (request.query.get("q") or "").strip()
+    data = await bot.pool_call("/api/op/pool/list",
+                               params={"state": state, "page": page, "size": 20, "q": q})
+    err = bot.api_err(data)
+    if err:
+        return _fail(err, 502, "pool")
+    return _ok({"state": state, "page": page, "q": q, "data": data})
+
+
+async def h_pool_item(request):
+    bot = request.app["bot"]
+    try:
+        pid = int(request.match_info["pid"])
+    except (TypeError, ValueError):
+        return _fail("编号不对", 400)
+    data = await bot.pool_call("/api/op/pool/item", params={"id": pid})
+    err = bot.api_err(data)
+    if err:
+        return _fail(err, 502, "pool")
+    return _ok({"item": data})
+
+
+async def h_pool_action(request):
+    bot = request.app["bot"]
+    try:
+        pid = int(request.match_info["pid"])
+    except (TypeError, ValueError):
+        return _fail("编号不对", 400)
+    body = await _body(request) or {}
+    act = (body.get("action") or "").strip()
+    if act in ("on", "off"):
+        res = await bot.pool_call("/api/op/pool/update",
+                                  {"id": pid, "state": "ok" if act == "on" else "revoked"})
+    elif act in ("ghost", "unghost"):
+        res = await bot.pool_call("/api/op/pool/ghost", {"id": pid, "on": act == "ghost"})
+    else:
+        return _fail("未知操作", 400)
+    err = bot.api_err(res)
+    if err:
+        return _fail(err, 502, "pool")
+    _audit(bot, request["uid"], "pool_" + act, "pool:%d" % pid, "", _client_ip(request))
+    return _ok({"ok": True, "warning": res.get("warning") or ""})
+
+
+async def h_models(request):
+    bot = request.app["bot"]
+    cfg = bot.cfg
+    seg = chmod.seg_of(cfg=cfg)
+    out = []
+    for k, c in chmod.channels(cfg).items():
+        ms = []
+        for m in modelcat.all_models_of_channel(cfg, k):
+            e = modelcat.entry(cfg, m) or {}
+            ms.append({"name": m, "enabled": bool(e.get("enabled", True)),
+                       "price": modelcat.price_line(cfg, k, m, seg).split("：", 1)[-1]})
+        out.append({"key": k, "name": c.get("name") or k, "models": ms})
+    return _ok({"channels": out, "peak": chmod.peak_note(cfg=cfg)})
+
+
 # --------------------------------------------------------------------- 组装
 def create_app(bot):
     app = web.Application(middlewares=[auth_mw])
@@ -1474,6 +2031,26 @@ def create_app(bot):
     app.router.add_get("/api/audit", h_audit)
     app.router.add_get("/api/services", h_services)
     app.router.add_get("/api/health", h_health)
+    app.router.add_get("/api/more", h_more)
+    app.router.add_get("/api/tickets", h_tickets)
+    app.router.add_get("/api/ticket/{tid}", h_ticket)
+    app.router.add_post("/api/ticket/{tid}/reply", h_ticket_reply)
+    app.router.add_post("/api/ticket/{tid}/status", h_ticket_status)
+    app.router.add_get("/api/modes", h_modes)
+    app.router.add_post("/api/modes", h_modes_create)
+    app.router.add_get("/api/mode/{mid}", h_mode)
+    app.router.add_post("/api/mode/{mid}/update", h_mode_update)
+    app.router.add_post("/api/mode/{mid}/toggle", h_mode_toggle)
+    app.router.add_post("/api/mode/{mid}/delete", h_mode_delete)
+    app.router.add_get("/api/gray", h_gray)
+    app.router.add_post("/api/gray", h_gray_post)
+    app.router.add_get("/api/channels", h_channels)
+    app.router.add_get("/api/channel/{key}", h_channel)
+    app.router.add_post("/api/channel/{key}/action", h_channel_action)
+    app.router.add_get("/api/pool", h_pool)
+    app.router.add_get("/api/pool/{pid}", h_pool_item)
+    app.router.add_post("/api/pool/{pid}/action", h_pool_action)
+    app.router.add_get("/api/models", h_models)
     return app
 
 

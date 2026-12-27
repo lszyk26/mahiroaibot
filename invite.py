@@ -5,21 +5,52 @@
 # 本源码永久免费开源，禁止倒卖；如你是付费购买，请立即退款并举报卖家。
 # 许可证: Anti-Resale Source License 1.0 (见 LICENSE)
 # ============================================================
-"""邀请 / 裂变引擎：A3 阶梯拉新 + B2 阶梯返佣 + D3 三级分润。
+"""邀请引擎（简化版）。
 
-设计约束：
-- 所有出账统一走 Store.add_credits(reason='invite:*')，天然进 credit_log，可对账。
-- 奖励先落 locked，满足条件才 settled；不满足条件到期 void，不留死账。
-- 绑定一次性，永不被覆盖；反环、自邀、指纹聚集三重拦。
+规则：
+- 有效邀请 = 被邀请人已加入频道，且累计对话次数 >= valid_min_chats
+- 每 1 个有效邀请：双方各得 signup_invitee / signup_amount 分
+- 邀请人有效邀请数达到 jackpot_tiers 的档位：抽 1 次随机大奖，每档 1 次
+- 超过 signup_after 人之后：每 1 个有效邀请，邀请人得 signup_after_amount 分
 """
 import asyncio
 import hashlib
 import logging
+import random
 import time
+import unicodedata
 
 log = logging.getLogger("invite")
 
 DAY = 86400
+
+
+def _dw(s):
+    """等宽字体里的显示宽度：中文/全角算 2 格。"""
+    return sum(2 if unicodedata.east_asian_width(ch) in ("W", "F") else 1 for ch in str(s))
+
+
+def table_text(rows, head=True):
+    """等宽对齐的表格（Telegram 不支持 HTML table，用 <pre> 排版）。head=True 时首行是表头。"""
+    if not rows:
+        return ""
+    ncol = max(len(r) for r in rows)
+    widths = [0] * ncol
+    for r in rows:
+        for i, c in enumerate(r):
+            widths[i] = max(widths[i], _dw(c))
+    out = []
+    for k, r in enumerate(rows):
+        cells = []
+        for i in range(ncol):
+            c = str(r[i]) if i < len(r) else ""
+            if i < ncol - 1:
+                c = c + " " * (widths[i] - _dw(c))
+            cells.append(c)
+        out.append("  ".join(cells).rstrip())
+        if head and k == 0:
+            out.append("  ".join("─" * widths[i] for i in range(ncol)))
+    return "<pre>" + "\n".join(out) + "</pre>"
 
 
 class Invite:
@@ -55,18 +86,37 @@ class Invite:
     def link(self, code):
         return "https://t.me/%s?start=%s" % (self.bot_name(), code)
 
+    def channel_name(self):
+        g = self.cfg.get("channel_gate") or {}
+        return g.get("username") or "your_channel"
+
+    def need_chats(self):
+        return int(self.conf.get("valid_min_chats", 20) or 0)
+
     # ---------------------------------------------------------------- 档位
     def signup_amount(self, nth):
-        """A3：第 nth 个有效邀请，邀请人得多少分。tiers 形如 [[1,10],[6,15],[21,20]]。"""
-        tiers = self.conf.get("signup_tiers") or [[1, 10]]
-        amount = int(tiers[0][1])
-        for start, amt in tiers:
-            if int(nth) >= int(start):
-                amount = int(amt)
-        return amount
+        """第 nth 个有效邀请，邀请人得多少分；signup_after 人之后是 30 分/人。"""
+        c = self.conf
+        after = int(c.get("signup_after", 0) or 0)
+        if after and int(nth) > after:
+            return int(c.get("signup_after_amount", 30) or 0)
+        return int(c.get("signup_amount", 15) or 0)
+
+    def jackpot_tiers(self):
+        """档位大奖：[(tier, lo, hi)]，按 tier 升序。"""
+        out = []
+        for it in (self.conf.get("jackpot_tiers") or []):
+            try:
+                t, lo, hi = int(it[0]), int(it[1]), int(it[2])
+            except Exception:
+                continue
+            if t > 0 and hi >= lo:
+                out.append((t, lo, hi))
+        out.sort()
+        return out
 
     def pay_rate(self, valid_cnt):
-        """B2：按累计有效邀请人数取返佣比例。tiers 形如 [[0,0.10],[10,0.15],[50,0.20]]。"""
+        """旧 B2 返佣比例，简化版不再用，留着兼容旧调用。"""
         tiers = self.conf.get("pay_rate_tiers") or [[0, self.conf.get("pay_rate", 0.10)]]
         rate = float(tiers[0][1])
         for start, r in tiers:
@@ -90,7 +140,7 @@ class Invite:
 
     # ---------------------------------------------------------------- 绑定
     async def bind(self, chat_id, uid, code, user=None):
-        """返回 (ok, msg)。失败时说清原因，不说废话。"""
+        """绑定邀请关系。返回 (ok, msg)。绑定后还要等被邀请人达标才算有效。"""
         if not self.enabled():
             return False, "邀请功能没开。"
         code = (code or "").strip().upper()
@@ -108,9 +158,8 @@ class Invite:
 
         now = int(time.time())
         fp = self.fingerprint(user)
-        ip = ""
 
-        ok, reason = self.store.invite_bind(uid, inviter, code, ip, fp)
+        ok, reason = self.store.invite_bind(uid, inviter, code, "", fp)
         if not ok:
             mapping = {
                 "self": "这是你自己的码，收回去。",
@@ -119,7 +168,7 @@ class Invite:
             }
             return False, mapping.get(reason, "绑定失败：%s" % reason)
 
-        # R2 / R4：同指纹短时间聚集，直接冻结，奖励不发
+        # 同指纹短时间聚集：冻结，等人工核验，不发奖
         fp_cap = int(self.conf.get("ip_daily_cap", 3))
         frozen = fp and self.store.invite_fp_count(fp, now - DAY) > fp_cap
         if frozen:
@@ -127,29 +176,94 @@ class Invite:
             log.info("invite frozen fp=%s uid=%s inviter=%s", fp, uid, inviter)
             return True, "邀请关系已记录，但这个账号需要人工核验。"
 
-        # A3：被邀请人立刻到账
-        invitee_bonus = int(self.conf.get("signup_invitee", 0) or 0)
-        if self.has_a() and invitee_bonus:
-            self.store.add_credits(uid, invitee_bonus, reason="invite:signup_in")
-
-        # A3：邀请人阶梯奖励，locked 等被邀请人真花钱
-        if self.has_a():
-            nth = int(self.store.invite_stat_of(inviter)["total_invited"])
-            amount = self.signup_amount(nth)
-            cap = int(self.conf.get("signup_cap", 50) or 0)
-            if cap and nth > cap:
-                log.info("invite signup cap reached inviter=%s nth=%s", inviter, nth)
-            else:
-                hold = int(self.conf.get("hold_hours", 72)) * 3600
-                self.store.invite_add_reward(inviter, uid, "signup", amount, 1.0, amount,
-                                             state="locked", hold=hold)
         log.info("invite bind inviter=%s invitee=%s code=%s fp=%s", inviter, uid, code, fp)
         total = self.store.invite_stat_of(inviter)["total_invited"]
-        return True, "绑上了，你是第 %d 个被邀请来的人。" % int(total)
+        return True, ("邀请关系已记录，你是第 %d 个被邀请来的人。\n"
+                      "加入频道 @%s 并累计对话满 %d 次后，邀请生效，双方各得 %d 积分。"
+                      % (int(total), self.channel_name(), self.need_chats(),
+                         int(self.conf.get("signup_invitee", 0) or 0)))
 
-    # ---------------------------------------------------------------- 充值返佣
+    # ---------------------------------------------------------------- 有效性
+    def valid_ready(self, uid):
+        """被邀请人算不算有效：已加入频道 + 累计对话次数 >= 门槛。"""
+        c = self.conf
+        if c.get("valid_need_channel", True):
+            if not self.store.channel_joined(uid, self.channel_name()):
+                return False, "nochannel"
+        need = self.need_chats()
+        if need:
+            n = self.store.user_total_chats(uid)
+            if n < need:
+                return False, "chats %d/%d" % (n, need)
+        return True, "ok"
+
+    # ---------------------------------------------------------------- 发奖
+    def _payout(self, inviter, invitee, nth):
+        """第 nth 个有效邀请生效时发奖：双方基础分 + 邀请人档位随机大奖。"""
+        c = self.conf
+        # 1) 被邀请人：补足到 signup_invitee（老规则已经发过 5 分的只补差）
+        want_in = int(c.get("signup_invitee", 0) or 0)
+        if want_in > 0:
+            paid = self.store.invite_invitee_paid(invitee)
+            delta = want_in - paid
+            if delta > 0:
+                self.store.add_credits(invitee, delta, reason="invite:signup_in")
+                log.info("invite invitee reward uid=%s delta=%d nth=%s", invitee, delta, nth)
+
+        # 2) 邀请人：每个有效邀请的基础分
+        amt = self.signup_amount(nth)
+        if amt > 0:
+            self.store.add_credits(inviter, amt, reason="invite:signup")
+            self.store.invite_add_reward(inviter, invitee, "signup", amt, 1.0, amt,
+                                         state="settled")
+
+        # 3) 档位随机大奖：每档 1 次（invite_jackpot 主键兜底，抢到才发）
+        for tier, lo, hi in self.jackpot_tiers():
+            if nth < tier:
+                break
+            prize = random.randint(lo, hi)
+            if self.store.invite_jackpot_claim(inviter, tier, prize):
+                self.store.add_credits(inviter, prize, reason="invite:jackpot%d" % tier)
+                self.store.invite_add_reward(inviter, invitee, "jackpot:%d" % tier,
+                                             prize, 1.0, prize, state="settled")
+                log.info("invite jackpot inviter=%s tier=%s prize=%s nth=%s",
+                         inviter, tier, prize, nth)
+
+    # ---------------------------------------------------------------- 结算
+    async def settle_once(self):
+        """扫 pending 的邀请：被邀请人达标 → 置 active + 发奖。返回 (生效数, 作废数)。"""
+        rows = self.store.invite_pending(200)
+        activated = 0
+        for rel in rows:
+            invitee = int(rel["invitee"])
+            inviter = int(rel["inviter"])
+            ok, _why = self.valid_ready(invitee)
+            if not ok:
+                continue
+            if not self.store.invite_activate(invitee):
+                continue
+            nth = self.store.invite_valid_count(inviter)
+            try:
+                self._payout(inviter, invitee, nth)
+            except Exception:
+                log.warning("invite payout failed inviter=%s invitee=%s", inviter, invitee,
+                            exc_info=True)
+            activated += 1
+            log.info("invite activated inviter=%s invitee=%s nth=%s", inviter, invitee, nth)
+        if activated:
+            log.info("invite settle activated=%s", activated)
+        return activated, 0
+
+    async def loop(self, interval=120):
+        while True:
+            try:
+                await self.settle_once()
+            except Exception:
+                log.warning("invite settle failed", exc_info=True)
+            await asyncio.sleep(interval)
+
+    # ---------------------------------------------------------------- 充值返佣（旧，mode 不带 B/D 时直接跳过）
     async def on_pay(self, order):
-        """B2 + D2：一笔支付成功，按等级给直推和上两级分润。order 是 mark_paid 返回的 dict。"""
         if not self.enabled() or not order:
             return {}
         invitee = int(order["uid"])
@@ -160,7 +274,6 @@ class Invite:
 
         hold = int(self.conf.get("hold_hours", 72)) * 3600
         out = {}
-
         uplines = self.store.invite_upline(invitee, 3 if self.has_d() else 1)
         for inviter, level in uplines:
             if level == 1:
@@ -193,108 +306,26 @@ class Invite:
                      kind, inviter, invitee, credits, rate, delta, level)
         return out
 
-    # ---------------------------------------------------------------- 结算
-    def _invitee_spend(self, uid, since):
-        r = self.store.conn().execute(
-            "SELECT COALESCE(SUM(-delta),0) n FROM credit_log "
-            "WHERE user_id=? AND delta<0 AND ts>=?", (uid, int(since))).fetchone()
-        return int(r["n"]) if r else 0
-
-    async def settle_once(self):
-        """把到期的 locked 结算成 settled；不达标的 void。返回 (settled, voided)。"""
-        rows = self.store.invite_due(200)
-        settled = voided = 0
-        min_spend = int(self.conf.get("min_invitee_spend", 3) or 0)
-        daily_cap = int(self.conf.get("daily_reward_cap", 0) or 0)
-        grace = 7 * DAY
-
-        for r in rows:
-            inviter = int(r["inviter"])
-            invitee = int(r["invitee"])
-            rid = int(r["id"])
-            rel = self.store.invite_rel_of(invitee)
-            if not rel or rel["status"] == "void":
-                if self.store.void_invite_reward(rid):
-                    voided += 1
-                continue
-            if rel["status"] == "frozen":
-                # 核验中不结算；超期仍未解冻就作废，避免永久重扫
-                if time.time() - int(r["ts"]) > grace:
-                    if self.store.void_invite_reward(rid):
-                        voided += 1
-                continue
-
-            # A3 的拉新奖要等被邀请人真花钱
-            if r["kind"] == "signup" and min_spend:
-                spent = self._invitee_spend(invitee, rel["bound_at"])
-                if spent < min_spend:
-                    if time.time() - int(r["ts"]) > grace:
-                        if self.store.void_invite_reward(rid):
-                            self.store.invite_set_status(invitee, "void")
-                            log.info("invite void idle invitee=%s spent=%s", invitee, spent)
-                            voided += 1
-                    continue
-
-            # 日上限
-            if daily_cap and self.store.invite_today_reward(inviter) + int(r["delta"]) > daily_cap:
-                log.info("invite daily cap hit inviter=%s", inviter)
-                continue
-
-            avail = self.store.settle_invite_reward(
-                rid, inviter, int(r["delta"]), reason="invite:%s" % r["kind"])
-            if avail is None:
-                log.info("invite reward already settled rid=%s", rid)
-                continue
-            if rel["status"] == "pending":
-                self.store.invite_set_status(invitee, "active")
-            settled += 1
-
-        if settled or voided:
-            log.info("invite settle settled=%s voided=%s", settled, voided)
-        return settled, voided
-
-    async def loop(self, interval=600):
-        while True:
-            try:
-                await self.settle_once()
-            except Exception:
-                log.warning("invite settle failed", exc_info=True)
-            await asyncio.sleep(interval)
-
     # ---------------------------------------------------------------- 展示
     def rule_text(self):
-        """按当前配置渲染奖励条款，书面语，改配置文案跟着变。"""
+        """按当前配置渲染奖励条款（rich markdown，档位是真表格）。"""
         c = self.conf
-        tiers = c.get("signup_tiers") or [[1, 10]]
-        rates = c.get("pay_rate_tiers") or [[0, float(c.get("pay_rate", 0.10))]]
-        team = c.get("team_rates") or []
-        out = ["<b>邀请奖励规则</b>", ""]
-        if self.has_a():
-            seg = "；".join("累计满 %d 人起每人 %d 积分" % (int(s0), int(a)) for s0, a in tiers[1:])
-            out.append("<b>一、拉新奖励</b>")
-            out.append("好友通过邀请链接注册，对方获赠 %d 积分，邀请人获得 %d 积分。"
-                       % (int(c.get("signup_invitee", 0)), int(tiers[0][1])))
-            out.append("%s，计入上限 %d 人。" % (seg or "邀请人数累加计算",
-                                              int(c.get("signup_cap", 0))))
-            out.append("该奖励须待被邀请人累计消费满 %d 积分后解锁。"
-                       % int(c.get("min_invitee_spend", 0)))
-            out.append("")
-        if self.has_b():
-            seg = "；".join("有效邀请达 %d 人提升至 %g%%" % (int(s0), float(r) * 100)
-                            for s0, r in rates[1:])
-            out.append("<b>二、充值返佣</b>")
-            out.append("被邀请人充值所获积分按 %g%% 返还；%s。单笔返还上限 %d 积分。"
-                       % (float(rates[0][1]) * 100, seg or "比例不再上调",
-                          int(c.get("pay_cap_per_order", 0))))
-            out.append("")
-        if self.has_d():
-            seg = "、".join("%s %g%%" % (("二级", "三级")[i] if i < 2 else "%d 级" % (i + 2),
-                                         float(r) * 100) for i, r in enumerate(team))
-            out.append("<b>三、团队分润</b>")
-            out.append("被邀请人再邀请的用户充值，按%s 分润。" % seg)
-            out.append("")
-        out.append("<b>结算</b>")
-        out.append("奖励冻结 %d 小时后自动转为正式积分，单日入账上限 %d 积分。"
-                   % (int(c.get("hold_hours", 72)), int(c.get("daily_reward_cap", 0))))
-        out.append("每位用户仅可绑定一位邀请人；同设备或同指纹批量注册将被冻结核验，奖励作废。")
-        return "\n".join(out)
+        ch = self.channel_name()
+        need = self.need_chats()
+        inv = int(c.get("signup_invitee", 0) or 0)
+        parts = ["**邀请奖励规则**",
+                 "好友通过邀请链接注册后，加入频道 @%s 且累计对话满 %d 次，"
+                 "记为 1 个有效邀请，双方各得 %d 积分。" % (ch, need, inv)]
+        tiers = self.jackpot_tiers()
+        if tiers:
+            rows = ["| 档位 | 随机大奖 |", "|:---|---:|"]
+            rows.extend("| %d 人 | %d-%d 积分 |" % (t, lo, hi) for t, lo, hi in tiers)
+            parts.append("邀请人每达到一个档位，抽 1 次随机大奖（每档 1 次）：")
+            parts.append("\n".join(rows))
+        after = int(c.get("signup_after", 0) or 0)
+        if after:
+            parts.append("%d 人之后，每 1 个有效邀请得 %d 积分。"
+                         % (after, int(c.get("signup_after_amount", 0) or 0)))
+        parts.append("被邀请方不参与随机大奖。")
+        parts.append("每位用户仅可绑定一位邀请人；同设备或同指纹批量注册将被冻结核验，奖励作废。")
+        return "\n\n".join(parts)

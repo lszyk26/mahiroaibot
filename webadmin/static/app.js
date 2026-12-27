@@ -118,7 +118,13 @@
     { id: 'or', name: '订单', icon: 'M6 2h9l5 5v15H6zM15 2v5h5M9 13h6M9 17h4' },
     { id: 'sv', name: '服务', icon: 'M3 12h4l2-7 4 14 2-7h6' },
     { id: 'op', name: '运营', icon: 'M4 9v6l12 5V4L4 9zM16 8a4 4 0 0 1 0 8M7 14v5' },
-    { id: 'pr', name: '提示词', icon: 'M8 6l-5 6 5 6M16 6l5 6-5 6M13.5 4l-3 16' }
+    { id: 'pr', name: '提示词', icon: 'M8 6l-5 6 5 6M16 6l5 6-5 6M13.5 4l-3 16' },
+    { id: 'tk', name: '工单', icon: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z' },
+    { id: 'md', name: '模式', icon: 'M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6' },
+    { id: 'gr', name: '灰度', icon: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 3v18' },
+    { id: 'ch', name: '渠道', icon: 'M18 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 22a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM8.6 13.5l6.8 4M15.4 6.5l-6.8 4' },
+    { id: 'pl', name: '号池', icon: 'M12 8c4.4 0 8-1.3 8-3s-3.6-3-8-3-8 1.3-8 3 3.6 3 8 3zM4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3' },
+    { id: 'ml', name: '模型', icon: 'M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3M7 7h10v10H7z' }
   ];
 
   var ORDER_TABS = [
@@ -297,6 +303,25 @@
       var pay = Vue.reactive({ loading: false, error: '', data: null });
       var codeResult = Vue.ref(null);
       var audit = Vue.reactive({ loading: false, error: '', rows: [] });
+      var ticketTabs = [{ k: 'open', n: '待处理' }, { k: 'processing', n: '处理中' },
+        { k: 'resolved', n: '已解决' }, { k: 'closed', n: '已关闭' }];
+      var poolTabs = [{ k: 'all', n: '全部' }, { k: 'ok', n: '正常' }, { k: 'pending', n: '待审' },
+        { k: 'revoked', n: '已撤回' }, { k: 'ghost', n: '幽灵' }];
+      var tk = Vue.reactive({ loading: false, error: '', status: 'open', counts: {}, rows: [], total: 0, page: 0, busy: false });
+      var md = Vue.reactive({ loading: false, error: '', rows: [], total: 0, on: 0 });
+      var gr = Vue.reactive({ loading: false, error: '', loaded: false, enabled: false, uids: [] });
+      var ch = Vue.reactive({ loading: false, error: '', rows: [], default: '' });
+      var pl = Vue.reactive({ loading: false, error: '', state: 'ok', q: '', accounts: [], total: 0, stats: null, page: 1, busy: false });
+      var ml = Vue.reactive({ loading: false, error: '', channels: [], peak: '' });
+      var tkReply = Vue.ref('');
+      var tkBusy = Vue.ref(false);
+      var modeEdit = Vue.reactive({ name: '', intro: '', prompt: '', price_type: 'free', price_value: 0 });
+      var modeBusy = Vue.ref(false);
+      var newModeName = Vue.ref('');
+      var grayBusy = Vue.ref(false);
+      var grayAdd = Vue.ref('');
+      var chBusy = Vue.ref(false);
+      var chTest = Vue.ref('');
       var sheet = Vue.ref(null);
       var dlg = Vue.ref(null);
       var editor = Vue.ref(null);
@@ -329,6 +354,14 @@
         for (var i = 0; i < ORDER_TABS.length; i++) if (ORDER_TABS[i].k === orders.state) return i;
         return 0;
       });
+      var ticketTabIndex = Vue.computed(function () {
+        for (var i = 0; i < ticketTabs.length; i++) if (ticketTabs[i].k === tk.status) return i;
+        return 0;
+      });
+      var poolTabIndex = Vue.computed(function () {
+        for (var i = 0; i < poolTabs.length; i++) if (poolTabs[i].k === pl.state) return i;
+        return 0;
+      });
 
       var busy = Vue.computed(function () {
         if (sheet.value && sheet.value.loading) return true;
@@ -338,6 +371,12 @@
         if (tab.value === 'sv') return svc.loading;
         if (tab.value === 'op') return cast.loading || codes.loading || inv.loading || pay.loading;
         if (tab.value === 'pr') return pr.loading;
+        if (tab.value === 'tk') return tk.loading;
+        if (tab.value === 'md') return md.loading;
+        if (tab.value === 'gr') return gr.loading;
+        if (tab.value === 'ch') return ch.loading;
+        if (tab.value === 'pl') return pl.loading;
+        if (tab.value === 'ml') return ml.loading;
         return false;
       });
 
@@ -595,6 +634,21 @@
         castTimer = 0;
       }
 
+      function scrollTabIntoView(smooth) {
+        try {
+          var nav = document.querySelector('.tabs');
+          if (!nav) return;
+          var btn = nav.querySelectorAll('button')[tabIndex.value];
+          if (!btn) return;
+          var left = btn.offsetLeft - (nav.clientWidth - btn.offsetWidth) / 2;
+          var max = nav.scrollWidth - nav.clientWidth;
+          if (left < 0) left = 0;
+          if (left > max) left = max;
+          if (smooth === false || !nav.scrollTo) nav.scrollLeft = left;
+          else nav.scrollTo({ left: left, behavior: 'smooth' });
+        } catch (e) { /* ignore */ }
+      }
+
       function go(id) {
         if (tab.value === id) return;
         if (id !== 'op') stopCastPoll();
@@ -604,6 +658,7 @@
         prevTab = ni;
         sel();
         tab.value = id;
+        scrollTabIntoView(true);
         try { window.scrollTo(0, 0); } catch (e) { /* ignore */ }
         if (id === 'ov' && !ov.data) loadOv();
         if (id === 'us' && !users.rows.length && !users.error) loadUsers(true);
@@ -612,6 +667,12 @@
         if (id === 'sv') loadAudit();
         if (id === 'pr' && !pr.info && !pr.error) loadPrompt();
         if (id === 'op') { loadOps(); startCastPoll(); }
+        if (id === 'tk') { tk.page = 0; loadTk(false); }
+        if (id === 'md') loadMd();
+        if (id === 'gr') loadGr();
+        if (id === 'ch') loadCh();
+        if (id === 'pl') { pl.page = 1; loadPl(false); }
+        if (id === 'ml') loadMl();
       }
 
       function refresh() {
@@ -623,10 +684,19 @@
         else if (tab.value === 'sv') { p = loadSvc(); loadAudit(); }
         else if (tab.value === 'op') p = loadOps();
         else if (tab.value === 'pr') p = loadPrompt();
+        else if (tab.value === 'tk') { tk.page = 0; p = loadTk(false); }
+        else if (tab.value === 'md') p = loadMd();
+        else if (tab.value === 'gr') p = loadGr();
+        else if (tab.value === 'ch') p = loadCh();
+        else if (tab.value === 'pl') { pl.page = 1; p = loadPl(false); }
+        else if (tab.value === 'ml') p = loadMl();
         if (p && p.then) p.then(function () {
           var err2 = tab.value === 'ov' ? ov.error : (tab.value === 'us' ? users.error :
             (tab.value === 'or' ? orders.error : (tab.value === 'sv' ? svc.error :
-              (tab.value === 'op' ? (cast.error || codes.error || inv.error || pay.error) : pr.error))));
+              (tab.value === 'op' ? (cast.error || codes.error || inv.error || pay.error) :
+                (tab.value === 'pr' ? pr.error : (tab.value === 'tk' ? tk.error :
+                  (tab.value === 'md' ? md.error : (tab.value === 'gr' ? gr.error :
+                    (tab.value === 'ch' ? ch.error : (tab.value === 'pl' ? pl.error : ml.error))))))))));
           if (err2) { toast('刷新失败', 'err'); return; }
           toast('已刷新', 'ok');
           try { if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('success'); } catch (e) { /* ignore */ }
@@ -696,7 +766,266 @@
         if (sheet.value.kind === 'user') openUser(sheet.value.payload);
         else openOrder(sheet.value.payload);
       }
-      function closeSheet() { sheet.value = null; }
+      function closeSheet() {
+        sheet.value = null;
+        if (tab.value === 'tk') loadTk(false);
+        else if (tab.value === 'md') loadMd();
+        else if (tab.value === 'gr') loadGr();
+        else if (tab.value === 'ch') loadCh();
+        else if (tab.value === 'pl') loadPl(false);
+        else if (tab.value === 'ml') loadMl();
+      }
+
+      // ------------------------------------------------------------ 更多：工单 / 模式 / 灰度 / 渠道 / 号池 / 模型
+      // ------------------------------------------------------------ 工单 / 模式 / 灰度 / 渠道 / 号池 / 模型
+      async function loadTk(append) {
+        tk.error = '';
+        if (!append) tk.loading = true;
+        tk.busy = true;
+        try {
+          var d = await api('/api/tickets?status=' + encodeURIComponent(tk.status) + '&page=' + (tk.page || 0));
+          tk.rows = append ? tk.rows.concat(d.rows || []) : (d.rows || []);
+          tk.counts = d.counts || {};
+          tk.total = d.total || 0;
+        } catch (e) { tk.error = e.message; }
+        finally { tk.loading = false; tk.busy = false; }
+      }
+      function switchTicketStatus(k) {
+        if (tk.status === k) return;
+        sel();
+        tk.status = k; tk.page = 0;
+        loadTk(false);
+      }
+      function moreTk() {
+        if (tk.busy) return;
+        tk.page = (tk.page || 0) + 1;
+        loadTk(true);
+      }
+      function openTicket(tid) {
+        sel();
+        sheet.value = { kind: 'ticket', title: '工单 #' + tid, loading: true, error: '' };
+        tkReply.value = '';
+        api('/api/ticket/' + tid).then(function (d) {
+          if (sheet.value && sheet.value.kind === 'ticket') { sheet.value.data = d; sheet.value.loading = false; }
+        }).catch(function (e) {
+          if (sheet.value && sheet.value.kind === 'ticket') { sheet.value.error = e.message; sheet.value.loading = false; }
+        });
+      }
+      function sendTicketReply() {
+        if (!sheet.value || sheet.value.kind !== 'ticket' || tkBusy.value) return;
+        var text = (tkReply.value || '').trim();
+        if (!text) return;
+        tkBusy.value = true;
+        api('/api/ticket/' + sheet.value.data.ticket.id + '/reply', { method: 'POST', body: { body: text } })
+          .then(function (d) {
+            tkBusy.value = false; tkReply.value = '';
+            if (sheet.value && sheet.value.kind === 'ticket') sheet.value.data = d;
+            toast('已回复用户', 'ok'); hapticResult(true);
+          }).catch(function (e) { tkBusy.value = false; toast(e.message || '回复失败', 'err'); hapticResult(false); });
+      }
+      function setTicketStatus(st) {
+        if (!sheet.value || sheet.value.kind !== 'ticket' || tkBusy.value) return;
+        tkBusy.value = true;
+        api('/api/ticket/' + sheet.value.data.ticket.id + '/status', { method: 'POST', body: { status: st } })
+          .then(function (d) {
+            tkBusy.value = false;
+            if (sheet.value && sheet.value.kind === 'ticket') sheet.value.data = d;
+            toast('状态已更新', 'ok'); hapticResult(true);
+          }).catch(function (e) { tkBusy.value = false; toast(e.message || '操作失败', 'err'); hapticResult(false); });
+      }
+
+      async function loadMd() {
+        md.loading = true; md.error = '';
+        try {
+          var d = await api('/api/modes');
+          md.rows = d.rows || []; md.total = d.total || 0; md.on = d.on || 0;
+        } catch (e) { md.error = e.message; }
+        finally { md.loading = false; }
+      }
+      function openMode(mid) {
+        sel();
+        sheet.value = { kind: 'mode', title: '模式 #' + mid, loading: true, error: '' };
+        api('/api/mode/' + mid).then(function (d) {
+          if (sheet.value && sheet.value.kind === 'mode') {
+            sheet.value.data = d; sheet.value.loading = false;
+            modeEdit.name = d.mode.name; modeEdit.intro = d.mode.intro;
+            modeEdit.prompt = d.mode.prompt; modeEdit.price_type = d.mode.price_type;
+            modeEdit.price_value = d.mode.price_value;
+          }
+        }).catch(function (e) {
+          if (sheet.value && sheet.value.kind === 'mode') { sheet.value.error = e.message; sheet.value.loading = false; }
+        });
+      }
+      function modePatch(body, okMsg) {
+        if (!sheet.value || sheet.value.kind !== 'mode' || modeBusy.value) return;
+        modeBusy.value = true;
+        api('/api/mode/' + sheet.value.data.mode.id + '/update', { method: 'POST', body: body })
+          .then(function (d) {
+            modeBusy.value = false;
+            if (sheet.value && sheet.value.kind === 'mode') sheet.value.data = d;
+            toast(okMsg || '已保存', 'ok'); hapticResult(true);
+          }).catch(function (e) { modeBusy.value = false; toast(e.message || '保存失败', 'err'); hapticResult(false); });
+      }
+      function saveModeMeta() { modePatch({ name: modeEdit.name, intro: modeEdit.intro }, '名称与简介已保存'); }
+      function saveModePrompt() { modePatch({ prompt: modeEdit.prompt }, '提示词已保存'); }
+      function saveModePrice() {
+        var v = Number(modeEdit.price_value) || 0;
+        modePatch({ price_type: modeEdit.price_type, price_value: v }, '收费已保存');
+      }
+      function toggleMode() {
+        if (!sheet.value || sheet.value.kind !== 'mode' || modeBusy.value) return;
+        modeBusy.value = true;
+        api('/api/mode/' + sheet.value.data.mode.id + '/toggle', { method: 'POST', body: { confirm: true } })
+          .then(function (d) {
+            modeBusy.value = false;
+            if (sheet.value && sheet.value.kind === 'mode') sheet.value.data = d;
+            toast(d.mode.enabled ? '已上架' : '已下架', 'ok');
+          }).catch(function (e) { modeBusy.value = false; toast(e.message || '操作失败', 'err'); });
+      }
+      function deleteMode() {
+        if (!sheet.value || sheet.value.kind !== 'mode' || modeBusy.value) return;
+        if (!window.confirm('删除这个模式？用户端会立刻看不到它。')) return;
+        modeBusy.value = true;
+        api('/api/mode/' + sheet.value.data.mode.id + '/delete', { method: 'POST', body: { confirm: true } })
+          .then(function () { modeBusy.value = false; toast('已删除', 'ok'); sheet.value = null; loadMd(); })
+          .catch(function (e) { modeBusy.value = false; toast(e.message || '删除失败', 'err'); });
+      }
+      function createMode() {
+        var name = (newModeName.value || '').trim();
+        if (!name) return;
+        api('/api/modes', { method: 'POST', body: { name: name, confirm: true } })
+          .then(function (d) {
+            newModeName.value = '';
+            toast('已建草稿 #' + d.mode.id, 'ok');
+            loadMd();
+            openMode(d.mode.id);
+          }).catch(function (e) { toast(e.message || '创建失败', 'err'); });
+      }
+
+      async function loadGr() {
+        gr.loading = true; gr.error = '';
+        try {
+          var d = await api('/api/gray');
+          gr.enabled = !!d.enabled; gr.uids = d.uids || []; gr.loaded = true;
+        } catch (e) { gr.error = e.message; }
+        finally { gr.loading = false; }
+      }
+      function grayPost(body, okMsg) {
+        if (grayBusy.value) return;
+        grayBusy.value = true;
+        api('/api/gray', { method: 'POST', body: body }).then(function (d) {
+          grayBusy.value = false;
+          gr.enabled = !!d.enabled; gr.uids = d.uids || [];
+          toast(okMsg || '已保存', 'ok'); hapticResult(true);
+        }).catch(function (e) { grayBusy.value = false; toast(e.message || '操作失败', 'err'); hapticResult(false); });
+      }
+      function grayAction(act) { grayPost({ action: act }, act === 'toggle' ? '已切换' : '已清空'); }
+      function grayAddUids() {
+        var v = (grayAdd.value || '').trim();
+        if (!v) return;
+        grayPost({ action: 'add', uids: v }, '已加入名单');
+        grayAdd.value = '';
+      }
+      function grayRemove(uid) { grayPost({ action: 'remove', uid: uid }, '已移除'); }
+
+      async function loadCh() {
+        ch.loading = true; ch.error = '';
+        try {
+          var d = await api('/api/channels');
+          ch.rows = d.rows || []; ch.default = d.default || '';
+        } catch (e) { ch.error = e.message; }
+        finally { ch.loading = false; }
+      }
+      function openChannel(key) {
+        sel();
+        sheet.value = { kind: 'channel', title: '渠道 ' + key, loading: true, error: '' };
+        chTest.value = '';
+        api('/api/channel/' + encodeURIComponent(key)).then(function (d) {
+          if (sheet.value && sheet.value.kind === 'channel') { sheet.value.data = d; sheet.value.loading = false; }
+        }).catch(function (e) {
+          if (sheet.value && sheet.value.kind === 'channel') { sheet.value.error = e.message; sheet.value.loading = false; }
+        });
+      }
+      function channelAction(act) {
+        if (!sheet.value || sheet.value.kind !== 'channel' || chBusy.value) return;
+        chBusy.value = true;
+        api('/api/channel/' + encodeURIComponent(sheet.value.data.channel.key) + '/action',
+          { method: 'POST', body: { action: act, confirm: true } })
+          .then(function (d) {
+            chBusy.value = false;
+            if (!sheet.value || sheet.value.kind !== 'channel') return;
+            if (act === 'test') { chTest.value = d.text || ''; }
+            else { sheet.value.data = d; toast('已保存', 'ok'); }
+          }).catch(function (e) { chBusy.value = false; toast(e.message || '操作失败', 'err'); });
+      }
+      function channelModelToggle(m) {
+        if (!sheet.value || sheet.value.kind !== 'channel' || chBusy.value) return;
+        chBusy.value = true;
+        api('/api/channel/' + encodeURIComponent(sheet.value.data.channel.key) + '/action',
+          { method: 'POST', body: { action: 'model_toggle', model: m.name } })
+          .then(function (d) {
+            chBusy.value = false;
+            if (sheet.value && sheet.value.kind === 'channel') sheet.value.data = d;
+            toast(m.enabled ? '已停用' : '已启用', 'ok');
+          }).catch(function (e) { chBusy.value = false; toast(e.message || '操作失败', 'err'); });
+      }
+
+      async function loadPl(append) {
+        pl.error = '';
+        if (!append) pl.loading = true;
+        pl.busy = true;
+        try {
+          var d = await api('/api/pool?state=' + encodeURIComponent(pl.state) +
+            '&page=' + (pl.page || 1) + '&q=' + encodeURIComponent(pl.q || ''));
+          var dd = d.data || {};
+          pl.accounts = append ? pl.accounts.concat(dd.accounts || []) : (dd.accounts || []);
+          pl.total = dd.total || 0; pl.stats = dd.stats || null;
+        } catch (e) { pl.error = e.message; }
+        finally { pl.loading = false; pl.busy = false; }
+      }
+      function switchPoolState(k) {
+        if (pl.state === k) return;
+        sel();
+        pl.state = k; pl.page = 1;
+        loadPl(false);
+      }
+      function doPoolSearch() { pl.page = 1; loadPl(false); }
+      function morePool() {
+        if (pl.busy) return;
+        pl.page = (pl.page || 1) + 1;
+        loadPl(true);
+      }
+      function openPoolItem(pid) {
+        sel();
+        sheet.value = { kind: 'poolitem', title: '号池 #' + pid, loading: true, error: '' };
+        api('/api/pool/' + pid).then(function (d) {
+          if (sheet.value && sheet.value.kind === 'poolitem') { sheet.value.data = d; sheet.value.loading = false; }
+        }).catch(function (e) {
+          if (sheet.value && sheet.value.kind === 'poolitem') { sheet.value.error = e.message; sheet.value.loading = false; }
+        });
+      }
+      function poolAction(act) {
+        if (!sheet.value || sheet.value.kind !== 'poolitem' || chBusy.value) return;
+        chBusy.value = true;
+        api('/api/pool/' + sheet.value.data.item.id + '/action', { method: 'POST', body: { action: act, confirm: true } })
+          .then(function () {
+            chBusy.value = false;
+            toast('已处理', 'ok');
+            openPoolItem(sheet.value.data.item.id);
+          }).catch(function (e) { chBusy.value = false; toast(e.message || '操作失败', 'err'); });
+      }
+      function poolStateCn(s) {
+        return ({ ok: '正常', pending: '待审', revoked: '已撤回', ghost: '幽灵' })[s] || s || '—';
+      }
+
+      async function loadMl() {
+        ml.loading = true; ml.error = '';
+        try {
+          var d = await api('/api/models');
+          ml.channels = d.channels || []; ml.peak = d.peak || '';
+        } catch (e) { ml.error = e.message; }
+        finally { ml.loading = false; }
+      }
 
       // ------------------------------------------------------------ 写操作
       function hapticResult(ok) {
@@ -1353,6 +1682,7 @@
         }
         ready.value = true;
         booting.value = false;
+        scrollTabIntoView(false);
         if (!ov.data) loadOv();
       }
 
@@ -1434,6 +1764,21 @@
         moreUsers: moreUsers, moreOrders: moreOrders, setOrderState: setOrderState,
         setUserFilter: setUserFilter,
         openUser: openUser, openOrder: openOrder, reloadSheet: reloadSheet, closeSheet: closeSheet,
+        tk: tk, loadTk: loadTk, switchTicketStatus: switchTicketStatus, moreTk: moreTk,
+        ticketTabs: ticketTabs, ticketTabIndex: ticketTabIndex,
+        openTicket: openTicket, sendTicketReply: sendTicketReply, setTicketStatus: setTicketStatus,
+        tkReply: tkReply, tkBusy: tkBusy,
+        md: md, loadMd: loadMd, openMode: openMode, modeEdit: modeEdit, modeBusy: modeBusy,
+        saveModeMeta: saveModeMeta, saveModePrompt: saveModePrompt, saveModePrice: saveModePrice,
+        toggleMode: toggleMode, deleteMode: deleteMode, createMode: createMode, newModeName: newModeName,
+        gr: gr, loadGr: loadGr, grayAction: grayAction, grayAddUids: grayAddUids, grayRemove: grayRemove,
+        grayBusy: grayBusy, grayAdd: grayAdd,
+        ch: ch, loadCh: loadCh, openChannel: openChannel, channelAction: channelAction,
+        channelModelToggle: channelModelToggle, chBusy: chBusy, chTest: chTest,
+        pl: pl, loadPl: loadPl, poolTabs: poolTabs, poolTabIndex: poolTabIndex,
+        switchPoolState: switchPoolState, doPoolSearch: doPoolSearch, morePool: morePool,
+        openPoolItem: openPoolItem, poolAction: poolAction, poolStateCn: poolStateCn,
+        ml: ml, loadMl: loadMl,
         openCredit: openCredit, openBan: openBan, openFix: openFix, openVoid: openVoid,
         closeDlg: closeDlg, submitDlg: submitDlg, creditNew: creditNew,
         actionCn: actionCn, hapticResult: hapticResult,

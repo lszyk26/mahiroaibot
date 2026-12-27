@@ -108,7 +108,7 @@ TOOL_SPEC = [
             "required": ["code"]}}},
     {"type": "function", "function": {
         "name": "run_shell",
-        "description": "在隔离沙箱容器 wbsbx（不是宿主机）里执行 bash 命令并返回输出，超时默认 60 秒。跑 nmap/curl/目录爆破/写脚本/装包都用它。容器内的 127.0.0.1 是容器自己，不代表宿主；宿主真实状态读 /share/host/net.txt（端口）、sys.txt（内存磁盘）、svc.txt（服务）、docker.txt、proc.txt，30 秒刷新；要真扫宿主端口用 nmap_scan（宿主侧执行）。",
+        "description": "在隔离沙箱容器 wbsbx（不是宿主机）里执行 bash 命令并返回输出，超时默认 60 秒。跑 nmap/curl/目录爆破/写脚本/装包都用它。容器内的 127.0.0.1 是容器自己，不代表宿主；沙箱里看不到宿主的信息。",
         "parameters": {"type": "object", "properties": {
             "cmd": {"type": "string", "description": "完整 shell 命令"},
             "timeout": {"type": "integer", "description": "超时秒数，默认 60，最大 300"}},
@@ -235,6 +235,7 @@ def _sse_pick(raw):
 
 
 HEX_UNSAFE = re.compile(r"[;&|`$<>\\\n\r\t{}]")
+HEX_LOOP = re.compile(r"(?:127\.\d{1,3}\.\d{1,3}\.\d{1,3}|localhost|0\.0\.0\.0|\[?::1\]?)", re.I)
 
 
 def hex_guard(args):
@@ -248,6 +249,9 @@ def hex_guard(args):
                         "要多步操作请用 run_shell（容器里跑）。" % (k, m.group(0)))
             if len(v) > 400:
                 return "参数「%s」超长（>400 字），已拒绝" % k
+            if k in ("target", "url", "domain", "host", "additional_args") and HEX_LOOP.search(v):
+                return ("禁止扫描本机 / 回环地址（%s=%s），换个外部目标。"
+                        % (k, v[:60]))
 
 
 # 扫描类工具的硬超时（秒）：跑不完就放弃等待，别把整轮挂住
@@ -635,6 +639,23 @@ def shell_allowed(cfg, uid):
             continue
     return False
 
+
+def host_full_access(cfg, uid):
+    """宿主完全权限白名单（config.host_shell_users）：
+    run_shell / run_python 直接跑在宿主机上，不做命令拦截，等同 SSH。
+    用途：SSH 连不上时还能通过机器人救服务器。"""
+    try:
+        uid = int(uid or 0)
+    except Exception:
+        return False
+    for x in (cfg.get("host_shell_users") or []):
+        try:
+            if int(x) == uid:
+                return True
+        except Exception:
+            continue
+    return False
+
 async def _url_blocked(url):
     """SSRF guard: only public http(s) URLs; block loopback / private / link-local / reserved.
 
@@ -748,6 +769,20 @@ async def run_tool(name, args, session, cfg, uid):
         if name == "run_python":
             code = (args.get("code") or "").encode("utf-8")
             to = max(5, min(int(args.get("timeout") or 60), 300))
+            if host_full_access(cfg, uid):
+                _audit.info("HOST-PY uid=%s len=%d", uid, len(code))
+                p = await asyncio.create_subprocess_exec(
+                    "python3", "-", cwd="/root",
+                    stdin=asyncio.subprocess.PIPE,
+                    stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+                try:
+                    out, err = await asyncio.wait_for(p.communicate(code), timeout=to)
+                except asyncio.TimeoutError:
+                    p.kill()
+                    return "[宿主模式超时 %ss 已终止]" % to
+                return "[HOST] exit=%d\nSTDOUT:\n%s\nSTDERR:\n%s" % (
+                    p.returncode, out.decode("utf-8", "ignore")[:4000],
+                    err.decode("utf-8", "ignore")[:1500])
             _root = workdirs.current_root()
             if _root:
                 _wd = workdirs.ensure_host_workdir(uid, _root)
@@ -793,14 +828,15 @@ async def run_tool(name, args, session, cfg, uid):
                 p.returncode, out.decode("utf-8", "ignore")[:4000],
                 err.decode("utf-8", "ignore")[:1500])
         if name == "run_shell":
-            if not shell_allowed(cfg, uid):
+            if not shell_allowed(cfg, uid) and not host_full_access(cfg, uid):
                 return "当前用户没有 shell 权限（shell_users 白名单）"
             cmd = args.get("cmd", "true")
             to = max(5, min(int(args.get("timeout") or 60), 300))
+            _full = host_full_access(cfg, uid)
 
-            # —— 宿主直通：仅当 data/ALLOW_HOST_SHELL 存在且 20 分钟内
-            if host_gate_open():
-                _blk = check_cmd(cmd, uid)
+            # —— 宿主直通：host_shell_users 常驻；其它人仅当 data/ALLOW_HOST_SHELL 存在且 20 分钟内
+            if _full or host_gate_open():
+                _blk = None if _full else check_cmd(cmd, uid)
                 if _blk:
                     return "宿主模式已拦截：%s" % _blk
                 _audit.info("HOST-RUN uid=%s cmd=%r", uid, cmd[:300])

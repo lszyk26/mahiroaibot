@@ -207,6 +207,7 @@ location / { proxy_pass http://127.0.0.1:8199; }
 | `owner_ids` | 管理员 Telegram 数字 ID 列表（用户端命令 / 管理端白名单） |
 | `admin_bot.token` / `admin_bot.owner_ids` | 管理端 Bot Token 与管理员 ID |
 | `admin_web.url` | Web 管理台公网 HTTPS 地址 |
+| `api_public` | 对外地址（如 `https://example.com/bot2/v1`）：OpenAI 兼容 API 的基址，同时用它的域名拼任务中心 / 生图 / 用户中心小程序链接 |
 | `channels` | 渠道定义：`api_base`、`api_key`、`models`、`billing` |
 | `default_channel` | 默认渠道 key（默认 `wb`） |
 | `model_whitelist` / `default_model` | 可用模型清单 / 默认模型 |

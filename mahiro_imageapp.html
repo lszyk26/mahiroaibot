@@ -1,0 +1,981 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>真寻AI生图</title>
+<link rel="icon" href="/mahiro/imageapp/logo.jpg">
+<link rel="preload" as="script" href="/mahiro/imageapp/tg.js">
+<link rel="preload" as="script" href="/mahiro/imageapp/vue.js">
+<script defer src="/mahiro/imageapp/tg.js"></script>
+<script defer src="/mahiro/imageapp/vue.js"></script>
+<style>
+html,body{margin:0;padding:0}
+body{background:#fff}
+html,body,.tm{-webkit-tap-highlight-color:transparent}
+.tm button,.tm a,.tm label,.tm .sel,.tm .mi,.tm .chip,.tm .idea,.tm .tag{-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.tm button:focus,.tm .sel:focus,.tm .mi:focus{outline:0}
+.tm button:focus-visible,.tm .sel:focus-visible{outline:2px solid var(--head);outline-offset:3px}
+.tm{--head:#2f2a22;--ink:#1f2937;--text:#626870;--mute:#8a9099;--faint:#b6bbc1;--line:#181c2414;--taupe1:#76694f;--taupe2:#b0a48f;--panel:#f6f4ef;
+--serif:"Cormorant Garamond","Songti SC","Noto Serif CJK SC","Source Han Serif SC","SimSun",serif;
+--sans:"Hanken Grotesk Variable",-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+--mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+--sh-panel:0 1px 2px #20262e0a,0 2px 8px -2px #20262e0a,0 14px 32px -16px #20262e24;
+--sh-float:inset 0 1px 0 #ffffffb3,0 2px 6px -1px #0f172a1c,0 20px 48px -8px #0f172a26,0 56px 120px -20px #0f172a2e;
+--sh-card:inset 0 1px 0 #ffffffb3,0 2px 6px -1px #0f172a17,0 18px 40px -12px #0f172a24;
+--sh-chip:0 2px 2px #0f172a06,0 1px 1px #0f172a09,0 0 1px #0f172a0f,inset 0 1px 0 #ffffffbf;
+--gutter:40px;min-height:100vh;color:var(--text);font:400 16px/1.6 var(--sans);
+-webkit-font-smoothing:antialiased;background:#fff;position:relative;overflow-x:clip}
+.tm *,.tm :before,.tm :after{box-sizing:border-box}
+.tm h1,.tm h2,.tm h3,.tm p,.tm figure{margin:0;padding:0}
+.tm a{color:inherit;text-decoration:none}
+.tm img{max-width:100%;display:block}
+.tm svg{flex:none}
+.tm button{font:inherit;color:inherit;cursor:pointer;text-align:inherit;background:0 0;border:0;padding:0}
+.tm button:disabled{cursor:default}
+.tm .frame{width:min(1360px,100% - 2 * var(--gutter));margin-inline:auto}
+@keyframes tm-rise{0%{opacity:0;transform:translateY(16px)}100%{opacity:1;transform:none}}
+@keyframes tm-pop{0%{opacity:0;transform:scale(.82)}100%{opacity:1;transform:none}}
+@keyframes tm-breathe{50%{opacity:.55}}
+@keyframes tm-nudge{50%{transform:translateY(-3px)}}
+.tm .bar{animation:tm-rise .55s cubic-bezier(.22,1,.36,1) both}
+.tm .opening{animation:tm-rise .6s .06s cubic-bezier(.22,1,.36,1) both}
+.tm .stand{animation:tm-rise .65s .12s cubic-bezier(.22,1,.36,1) both}
+.tm .give > *{animation:tm-rise .55s cubic-bezier(.22,1,.36,1) both}
+.tm .give > *:nth-child(1){animation-delay:.16s}
+.tm .give > *:nth-child(2){animation-delay:.22s}
+.tm .give > *:nth-child(3){animation-delay:.28s}
+.tm .give > *:nth-child(4){animation-delay:.34s}
+.tm .give > *:nth-child(5){animation-delay:.4s}
+.tm .stand::before{content:"";position:absolute;left:50%;top:2%;width:72%;height:70%;transform:translate(-50%,10%);background:radial-gradient(closest-side,rgba(176,164,143,.22),transparent);filter:blur(24px);pointer-events:none;animation:tm-aura 8s ease-in-out infinite;z-index:0}
+@keyframes tm-aura{0%,100%{opacity:.45;transform:translate(-50%,10%) scale(1)}50%{opacity:.9;transform:translate(-50%,6%) scale(1.06)}}
+.tm .pbar{width:132px;height:4px;border-radius:2px;background:#3c2d1418;overflow:hidden;margin-top:10px}
+.tm .pbar i{display:block;height:100%;border-radius:2px;background:linear-gradient(90deg,#8a7f6c,#2b2620);transition:width .45s ease}
+.tm .sweep{position:absolute;inset:0;border-radius:10px;overflow:hidden;pointer-events:none}
+.tm .sweep::after{content:"";position:absolute;top:0;bottom:0;width:45%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.55),transparent);transform:translateX(-160%) skewX(-14deg);animation:tm-sweep 1.25s .2s ease-out both}
+@keyframes tm-sweep{to{transform:translateX(340%) skewX(-14deg)}}
+.tm .await .ico{animation:tm-float 2.8s ease-in-out infinite}
+@keyframes tm-float{50%{transform:translateY(-4px)}}
+.tm .said span{animation:tm-say .8s .15s cubic-bezier(.3,.7,.3,1) both}
+@keyframes tm-say{0%{clip-path:inset(0 100% 0 0)}100%{clip-path:inset(0 0 0 0)}}
+.tm .print{transition:transform .35s cubic-bezier(.22,1,.36,1)}
+.tm .title{font-family:var(--serif);letter-spacing:-.01em;color:var(--head);font-size:clamp(32px,3.9vw,54px);font-weight:700;line-height:1.2}
+.tm .title i{letter-spacing:0;font-style:normal;background:linear-gradient(95deg,var(--taupe1),var(--taupe2),var(--taupe1));background-size:200% 100%;animation:tm-flow 7s ease-in-out infinite;color:#0000;-webkit-background-clip:text;background-clip:text;padding-bottom:.06em;font-size:1em;font-weight:700;display:block}
+@keyframes tm-flow{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
+.tm .intro{text-wrap:balance;font-size:clamp(16px,1.3vw,18px);line-height:1.72}
+
+.tm .bar{height:86px;width:min(1392px,100% - 2 * var(--gutter) - 32px);justify-content:space-between;align-items:center;margin-inline:auto;display:flex;position:relative}
+.tm .logo{font-family:var(--serif);letter-spacing:-.03em;color:var(--head);align-items:center;gap:8px;font-size:27px;font-weight:700;display:flex}
+.tm .logo .logo-img{width:44px;height:44px;border-radius:12px;object-fit:cover;display:block;box-shadow:0 2px 6px #0f172a1c;animation:tm-logo .7s cubic-bezier(.22,1,.36,1) both}
+@keyframes tm-logo{0%{opacity:0;transform:scale(.55) rotate(-14deg)}60%{opacity:1;transform:scale(1.06) rotate(2deg)}100%{opacity:1;transform:none}}
+.tm .bar .side{align-items:center;gap:10px;display:flex}
+.tm .label{color:#5a5247;white-space:nowrap;background:#fffc;border-radius:999px;align-items:center;gap:7px;height:30px;padding:0 12px 0 10px;font-size:13px;font-weight:600;display:inline-flex;box-shadow:inset 0 0 0 1px #20262e1a,0 1px 2px #20262e0d}
+.tm .label svg{color:#8a7f6c}
+.tm .label b{color:var(--head);font-weight:700;font-variant-numeric:tabular-nums}
+
+.tm .opening{padding:12px var(--gutter) 36px;text-align:center}
+.tm .opening .label{margin-bottom:22px}
+.tm .opening .title{font-size:clamp(38px,4.6vw,62px)}
+.tm .opening .title i{display:inline-block}
+.tm .opening .intro{max-width:620px;margin:14px auto 0}
+.tm .opening .sep{background:#20262e24;width:1px;height:13px;margin:0 3px}
+.tm .show .print{width:100%}
+
+.tm .stand{--pad:16px;--form:480px;--paper:#f5f3ee;--edge:#0f172a21;--sh-print:0 1px 2px #281e0f1f,0 10px 28px -6px #281e0f47;position:relative}
+.tm .maker{z-index:3;gap:var(--pad);padding:var(--pad);box-shadow:var(--sh-float);text-align:left;background:#fff;border:1px solid #00000024;border-radius:28px;margin:0 auto;transition:box-shadow .15s;display:flex;position:relative;max-width:1180px}
+.tm .maker.over{box-shadow:var(--sh-float),0 0 0 2px var(--head)}
+.tm .give{width:var(--form);flex-direction:column;flex:none;min-width:0;display:flex}
+.tm .modes{position:relative;background:#f1eee8;border-radius:14px;flex:none;gap:3px;height:42px;margin-bottom:14px;padding:4px;display:flex;box-shadow:inset 0 0 0 1px #0f172a0d}
+.tm .modes-ind{position:absolute;top:4px;bottom:4px;left:4px;width:calc((100% - 8px) / 2);border-radius:10px;background:#fff;box-shadow:0 1px 2px #0f172a1f,0 0 0 1px #0f172a0d;transform:translateX(calc(var(--i) * 100%));transition:transform .45s cubic-bezier(.22,1,.36,1);z-index:0}
+.tm .modes button{position:relative;z-index:1;color:#7a818a;white-space:nowrap;border-radius:10px;flex:1;justify-content:center;align-items:center;gap:8px;padding:0 12px;font-size:14px;font-weight:600;transition:color .15s;display:flex}
+.tm .modes button.on{color:var(--ink)}
+
+.tm .drop{background:#fbfaf8;border:1.5px dashed #cbcfd5;border-radius:18px;flex:none;height:156px;margin-bottom:14px;color:var(--ink);text-align:center;flex-direction:column;justify-content:center;align-items:center;transition:border-color .15s,background .15s;display:flex;position:relative}
+.tm .maker.over .drop{border-color:#2b2620}
+.tm .drop .ico{box-shadow:var(--sh-chip),0 0 0 1px #0f172a12;color:#3c434d;background:#fff;justify-content:center;align-items:center;display:flex;border-radius:12px;width:40px;height:40px;margin-bottom:9px}
+.tm .drop .ico{transition:transform .25s cubic-bezier(.22,1,.36,1)}
+.tm .maker.over .drop{animation:tm-nudge .45s ease-in-out 2}
+.tm .drop b{font-size:15.5px;font-weight:650;line-height:1.3}
+.tm .drop small{color:var(--mute);font-size:13px;line-height:1.5}
+.tm .drop input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+
+.tm .tray{background:#fbfaf8;border:1.5px dashed #cbcfd5;border-radius:18px;flex:none;height:156px;margin-bottom:14px;gap:10px;padding:12px;display:flex}
+.tm .thumb{animation:tm-pop .4s cubic-bezier(.22,1,.36,1) both}
+.tm .thumb{aspect-ratio:1;background:var(--paper);border-radius:12px;flex:none;height:100%;position:relative;overflow:hidden;box-shadow:0 0 0 1px #0f172a1f}
+.tm .thumb img{object-fit:cover;width:100%;height:100%}
+.tm .unpick{background:#14120f9e;width:20px;height:20px;top:4px;right:4px;border-radius:50%;color:#fff;display:flex;align-items:center;justify-content:center;position:absolute}
+.tm .unpick svg{width:10px;height:10px}
+.tm .tray .add{color:#5d646d;border-radius:12px;flex-direction:column;flex:1;justify-content:center;align-items:center;gap:6px;min-width:0;font-size:13.5px;font-weight:600;line-height:1.3;transition:color .15s;display:flex;position:relative;overflow:hidden}
+.tm .tray .add small{color:var(--mute);margin-top:-3px;font-size:12px;font-weight:400}
+.tm .tray .add input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.tm .tray .plus{border-radius:11px;width:36px;height:36px;box-shadow:var(--sh-chip),0 0 0 1px #0f172a12;color:#3c434d;background:#fff;justify-content:center;align-items:center;display:flex}
+
+.tm .box{border:1px solid var(--edge);background:#fff;border-radius:16px;flex-direction:column;flex:auto;min-height:158px;transition:border-color .15s,box-shadow .15s;display:flex}
+.tm .wish{resize:none;scrollbar-width:thin;width:100%;min-height:0;font:400 15px/1.5 var(--sans);color:#1d2129;caret-color:#2b2620;background:0 0;border:0;outline:0;flex:1 1 0;padding:13px 15px 0;display:block;overflow-y:auto}
+.tm .wish::placeholder{color:var(--faint)}
+.tm .borrow{flex:none;align-items:center;height:40px;padding:0 6px 4px 15px;font-size:12.5px;line-height:1.3;display:flex}
+.tm .borrow em{font:500 10px var(--mono);letter-spacing:.09em;text-transform:uppercase;color:#a4aab1;flex:none;margin-right:10px}
+.tm .picks{scrollbar-width:none;flex:1;gap:12px;min-width:0;padding-right:12px;display:flex;overflow:auto hidden;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 12px),#0000);mask-image:linear-gradient(90deg,#000 calc(100% - 12px),#0000)}
+.tm .picks::-webkit-scrollbar{display:none}
+.tm .idea{color:#5a616a;white-space:nowrap;flex:none;height:28px;font-weight:550;transition:color .15s}
+.tm .idea.on{color:#14171b}
+
+.tm .opts{flex:none;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px;display:grid;position:relative;z-index:20}
+.tm .opt .lab{color:#3a3f47;white-space:nowrap;text-overflow:ellipsis;height:18px;margin:0 2px 6px;font-size:12.5px;font-weight:650;line-height:18px;display:block;overflow:hidden}
+.tm .selwrap{position:relative}
+.tm .sel{width:100%;height:40px;color:var(--ink);white-space:nowrap;background:#fff;border:1px solid var(--edge);border-radius:12px;padding:0 13px;font-size:14px;font-weight:600;display:flex;align-items:center;justify-content:space-between;gap:6px;text-align:left;transition:border-color .15s,box-shadow .2s,transform .12s}
+.tm .sel:active{transform:scale(.985)}
+.tm .selwrap.open .sel{border-color:#2b2620;box-shadow:0 0 0 3px #2b26201a}
+.tm .sel .chev{transition:transform .32s cubic-bezier(.22,1,.36,1);color:var(--ink)}
+.tm .selwrap.open .chev{transform:rotate(180deg)}
+.tm .menu{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:30;background:#fff;border:1px solid #0f172a14;border-radius:12px;box-shadow:0 10px 30px -8px #0f172a3d,0 2px 6px #0f172a14;padding:4px;display:flex;flex-direction:column;gap:2px}
+.tm .mi{display:flex;align-items:center;justify-content:space-between;gap:8px;height:38px;padding:0 10px;border-radius:8px;font-size:14px;font-weight:600;color:#3c434d;transition:background .15s,color .15s;animation:tm-mi .28s cubic-bezier(.22,1,.36,1) both}
+.tm .mi:active{background:#f1eee8}
+.tm .mi.on{color:var(--ink)}
+.tm .mi .tick{opacity:0;transform:scale(.4) rotate(-30deg);transition:opacity .18s,transform .28s cubic-bezier(.22,1,.36,1);color:var(--ink)}
+.tm .mi.on .tick{opacity:1;transform:none}
+@keyframes tm-mi{0%{opacity:0;transform:translateY(-6px)}100%{opacity:1;transform:none}}
+.tm .pop-enter-active{transition:opacity .18s ease,transform .24s cubic-bezier(.22,1,.36,1)}
+.tm .pop-leave-active{transition:opacity .12s ease,transform .12s ease}
+.tm .pop-enter-from,.tm .pop-leave-to{opacity:0;transform:translateY(-8px) scale(.97)}
+
+.tm .key{white-space:nowrap;border-radius:999px;justify-content:center;align-items:center;gap:8px;height:44px;padding:0 18px;font-size:14px;font-weight:650;transition:transform .15s,filter .15s,opacity .15s;display:inline-flex}
+.tm .key.dark{color:#fff;background:linear-gradient(#4d463d,#2b2620);border:1px solid #100d0a;box-shadow:0 2px 5px #0f172a38,inset 0 1px #ffffff2e,inset 0 -1px #0000005c}
+.tm .key:active{transform:translateY(1px)}
+.tm .key:disabled{opacity:.45;filter:none;transform:none}
+.tm .make{flex:none;gap:11px;width:100%;height:50px;margin-top:16px;padding:0 20px;font-size:15px;display:flex}
+.tm .make{position:relative;overflow:hidden}
+.tm .make.busy::after{content:"";position:absolute;top:0;bottom:0;left:0;width:55%;background:linear-gradient(110deg,transparent,rgba(255,255,255,.16),transparent);transform:translateX(-120%);animation:tm-sheen 1.6s linear infinite}
+@keyframes tm-sheen{to{transform:translateX(240%)}}
+.tm .make small{text-overflow:ellipsis;color:#ffffffa8;min-width:0;font-size:13px;font-weight:500;overflow:hidden}
+.tm .make small:before{content:"";display:inline-block;width:1px;height:12px;background:#ffffff4d;margin-right:11px;vertical-align:-1px}
+
+.tm .stage{width:var(--stage,auto);background:var(--paper);border-radius:18px;flex-direction:column;flex:1;min-width:0;display:flex;position:relative;box-shadow:inset 0 0 0 1px #3c2d1412}
+.tm .top{flex:none;justify-content:space-between;align-items:center;gap:10px;height:60px;padding:0 16px;display:flex}
+.tm .tsep{display:inline-block;width:1px;height:9px;background:currentColor;opacity:.3;margin:0 7px}
+.tm .tag{height:26px;box-shadow:var(--sh-chip),0 0 0 1px #3c2d140f;font:500 10.5px var(--mono);letter-spacing:.09em;text-transform:uppercase;color:#4a4439;white-space:nowrap;background:#fff;border-radius:999px;flex:none;align-items:center;padding:0 11px;display:flex}
+.tm .acts{gap:7px;min-width:0;display:flex}
+.tm .act{height:33px;box-shadow:var(--sh-chip),0 0 0 1px #3c2d1414;color:var(--ink);white-space:nowrap;background:#fff;border-radius:999px;flex:none;align-items:center;gap:7px;padding:0 14px;font-size:12.5px;font-weight:650;transition:box-shadow .15s,filter .15s;display:flex}
+.tm .act.main{color:#fff;background:#2b2620;box-shadow:0 1px 3px #0f172a40}
+.tm .mount{flex-direction:column;flex:1;justify-content:center;align-items:center;min-height:0;padding:0 30px 30px;display:flex}
+.tm .show{width:min(100%,373px * var(--r,1))}
+.tm .show{animation:tm-rise .5s cubic-bezier(.22,1,.36,1) both}
+@keyframes tm-tilt{0%{opacity:0;transform:translateY(12px) rotate(-10deg)}100%{opacity:1;transform:rotate(-3deg)}}
+.tm .was{animation:tm-tilt .6s cubic-bezier(.22,1,.36,1) both}
+.tm .said{animation:tm-rise .5s .12s cubic-bezier(.22,1,.36,1) both}
+.tm .print{width:min(100%,var(--ph,440px) * var(--r,1.5));aspect-ratio:var(--r,1.5);box-shadow:var(--sh-print);background:#ece8e0;border-radius:10px;position:relative}
+.tm .print>img{object-fit:cover;border-radius:10px;width:100%;height:100%}
+.tm .print img.dev{animation:tm-develop 1.1s cubic-bezier(.16,.84,.24,1) both}
+@keyframes tm-develop{0%{filter:blur(22px) saturate(0) brightness(1.4);opacity:.2}55%{filter:blur(2px) saturate(.6) brightness(1.05);opacity:1}100%{filter:none;opacity:1}}
+.tm .was{width:150px;box-shadow:var(--sh-print);background:#fff;border-radius:10px;padding:4px;position:absolute;bottom:-34px;left:-12px;transform:rotate(-3deg)}
+.tm .was img{width:100%;aspect-ratio:var(--r,1);object-fit:cover;border-radius:7px}
+.tm .was span{font:500 9.5px/1.6 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:#4a4439;background:#ffffffeb;border-radius:999px;padding:1px 7px;position:absolute;top:10px;left:10px}
+.tm .said{color:#8a8273;align-items:center;gap:12px;min-height:44px;margin-top:20px;padding-left:164px;display:flex}
+.tm .said span{-webkit-line-clamp:2;font:700 17px/1.4 var(--serif);letter-spacing:0;color:#4a4439;-webkit-box-orient:vertical;display:-webkit-box;overflow:hidden}
+
+.tm .await{text-align:center;flex-direction:column;align-items:center;gap:4px;display:flex}
+.tm .await .ico{color:#8a8273;border-radius:16px;width:52px;height:52px;margin-bottom:10px;box-shadow:var(--sh-chip),0 0 0 1px #0f172a12;background:#fff;justify-content:center;align-items:center;display:flex}
+.tm .await b{color:#3a3f47;font-size:16px;font-weight:650}
+.tm .await b{animation:tm-breathe 1.6s ease-in-out infinite}
+.tm .await>span:last-child{color:var(--mute);font-size:13.5px}
+.tm .spin{animation:tm-spin 1s linear infinite}
+@keyframes tm-spin{to{transform:rotate(360deg)}}
+
+.tm .film{border-top:1px solid #3c2d1414;flex:none;align-items:center;gap:10px;height:76px;padding-left:18px;display:flex;overflow-x:auto;scrollbar-width:none}
+.tm .film::-webkit-scrollbar{display:none}
+.tm .film .lab{font:500 10px var(--mono);letter-spacing:.09em;text-transform:uppercase;color:var(--mute);flex:none}
+.tm .shot{width:44px;height:44px;border-radius:9px;overflow:hidden;flex:none;box-shadow:0 0 0 1px #0f172a1f;transition:box-shadow .15s}
+.tm .shot{animation:tm-pop .3s cubic-bezier(.22,1,.36,1) both}
+.tm .shot img{width:100%;height:100%;object-fit:cover;display:block}
+.tm .shot.on{box-shadow:0 0 0 2px #2b2620}
+
+.tm .toast{position:fixed;left:50%;bottom:calc(26px + env(safe-area-inset-bottom));transform:translate(-50%,10px);background:#2b2620;color:#fff;border-radius:999px;padding:9px 16px;font-size:13px;font-weight:600;opacity:0;pointer-events:none;z-index:99;max-width:82vw;transition:opacity .2s,transform .2s cubic-bezier(.22,1,.36,1)}
+.tm .toast.on{opacity:1;transform:translate(-50%,0)}
+
+.tm .boot{padding:120px 0 0;text-align:center}
+.tm .login{max-width:430px;margin:46px auto 0;padding:0 16px}
+.tm .login-card{background:#fff;border:1px solid #00000024;border-radius:24px;box-shadow:var(--sh-float);padding:24px 20px}
+.tm .login-card h2{font-family:var(--serif);font-size:26px;color:var(--head);letter-spacing:-.01em;margin:0 0 8px;font-weight:700}
+.tm .login-card p{font-size:13.5px;color:var(--text);line-height:1.65;margin:0 0 14px}
+.tm .login-card .inp{width:100%;height:44px;border:1px solid var(--edge);border-radius:12px;padding:0 12px;font-size:15px;outline:0;background:#fff;color:var(--ink);transition:border-color .15s,box-shadow .2s}
+.tm .login-card .inp:focus{border-color:#2b2620;box-shadow:0 0 0 3px #2b26201a}
+.tm .login-card .lbtn{width:100%;height:46px;margin-top:12px;border-radius:999px;background:linear-gradient(#4d463d,#2b2620);color:#fff;font-size:15px;font-weight:650;display:flex;align-items:center;justify-content:center;gap:8px;transition:filter .15s,transform .12s}
+.tm .login-card .lbtn:active{transform:translateY(1px)}
+.tm .login-card .lbtn:disabled{opacity:.45}
+.tm .login-card .lbtn.ghost{background:#fff;color:var(--ink);border:1px solid var(--edge);box-shadow:var(--sh-chip)}
+.tm .login-card .lmsg{margin-top:10px;font-size:12.5px;color:#b45309;min-height:18px}
+.tm .boot p{margin-top:16px;font-size:13px;color:var(--mute)}
+
+@media (max-width:960px){
+  .tm .stand{--pad:14px}
+  .tm .maker{flex-direction:column;border-radius:24px;max-width:none}
+  .tm .give,.tm .stage{width:auto}
+  .tm .drop,.tm .tray{height:128px}
+  .tm .box{flex:none;min-height:140px}
+  .tm .wish{flex:1 0 auto;min-height:84px;max-height:240px;font-size:16px}
+  .tm .top{padding:0 12px}
+  .tm .mount{padding:0 18px 26px}
+  .tm .was{width:104px;bottom:-24px;left:-8px}
+  .tm .said{margin-top:14px;padding-left:108px}
+  .tm .said span{font-size:17px}
+}
+@media (max-width:640px){
+  .tm{--gutter:16px}
+  .tm .bar{height:58px;width:calc(100% - 2 * var(--gutter) - 8px)}
+  .tm .logo{font-size:20px;gap:7px}
+  .tm .logo .logo-img{width:34px;height:34px;border-radius:9px}
+  .tm .label{height:26px;font-size:11.5px;padding:0 10px 0 8px}
+  .tm .opening{padding-top:4px;padding-bottom:22px}
+  .tm .opening .label{font-size:11px;margin-bottom:14px}
+  .tm .opening .title{font-size:min(30px,8vw)}
+  .tm .intro{font-size:13.5px;line-height:1.65}
+  .tm .modes{height:40px;margin-bottom:12px}
+  .tm .modes button{font-size:13px;padding:0 10px;gap:6px}
+  .tm .drop,.tm .tray{height:110px;margin-bottom:12px}
+  .tm .drop .ico{width:34px;height:34px;margin-bottom:7px;border-radius:10px}
+  .tm .drop b{font-size:14px}
+  .tm .drop small{font-size:12px}
+  .tm .box{min-height:120px}
+  .tm .wish{font-size:14px;min-height:70px;padding:11px 12px 0}
+  .tm .borrow{height:36px;padding:0 4px 3px 12px;font-size:12px}
+  .tm .idea{height:26px;font-size:12px}
+  .tm .opt .lab{font-size:11.5px;margin-bottom:5px}
+  .tm .sel{height:36px;font-size:13px;padding:0 11px;border-radius:10px}
+  .tm .menu{border-radius:10px;padding:3px}
+  .tm .mi{height:34px;font-size:13px}
+  .tm .make{height:46px;font-size:14.5px;margin-top:12px;gap:8px}
+  .tm .make small{font-size:11.5px}
+  .tm .top{height:48px}
+  .tm .tag{height:22px;font-size:9.5px;padding:0 9px}
+  .tm .act{height:30px;font-size:11.5px;padding:0 11px}
+  .tm .await b{font-size:14px}
+  .tm .await>span:last-child{font-size:12px}
+  .tm .await .ico{width:44px;height:44px;border-radius:13px}
+  .tm .said span{font-size:14.5px}
+  .tm .was{width:92px}
+  .tm .film{height:60px;padding-left:12px;gap:8px}
+  .tm .shot{width:36px;height:36px;border-radius:8px}
+  .tm .toast{font-size:12px;padding:8px 14px}
+}
+
+.tm .viewer{position:fixed;inset:0;z-index:130;background:rgba(14,13,11,.95);display:flex;align-items:center;justify-content:center;touch-action:none;overscroll-behavior:contain}
+.tm .vstage{position:absolute;inset:0;z-index:1;display:flex;align-items:center;justify-content:center;touch-action:none}
+.tm .vstage img{max-width:100vw;max-height:100vh;object-fit:contain;user-select:none;-webkit-user-select:none;-webkit-user-drag:none;will-change:transform;transition:transform .22s cubic-bezier(.22,1,.36,1)}
+.tm .vstage img.nt{transition:none}
+.tm .vclose{position:absolute;z-index:2;top:calc(14px + env(safe-area-inset-top));right:14px;width:38px;height:38px;border-radius:50%;background:#ffffff1f;color:#fff;display:flex;align-items:center;justify-content:center}
+.tm .vbar{position:absolute;z-index:2;left:50%;bottom:calc(22px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;align-items:center;gap:12px}
+.tm .vzoom{color:#fff9;font-family:var(--mono);font-size:11px;letter-spacing:.08em;min-width:34px;text-align:right}
+.tm .vbtn{height:38px;padding:0 18px;border-radius:999px;background:#fff;color:#14110d;font-size:13px;font-weight:650;display:flex;align-items:center}
+.tm .viewer-enter-active,.tm .viewer-leave-active{transition:opacity .22s ease}
+.tm .viewer-enter-from,.tm .viewer-leave-to{opacity:0}
+@media (hover:hover){
+  .tm .print:hover{transform:translateY(-3px) rotate(-.4deg)}
+  .tm .modes button:hover{color:#3c434d}
+  .tm .drop:hover{border-color:#2b2620}
+  .tm .drop:hover .ico{transform:translateY(-3px)}
+  .tm .tray .add:hover{color:#14171b}
+  .tm .idea:hover{color:#14171b}
+  .tm .mi:hover{background:#f1eee8}
+  .tm .key:hover{filter:brightness(1.06)}
+  .tm .act:hover{box-shadow:var(--sh-chip),0 0 0 1px #3c2d1442}
+  .tm .act.main:hover{filter:brightness(1.2)}
+}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+document.addEventListener('DOMContentLoaded', function(){
+(function(){
+var tg = window.Telegram && window.Telegram.WebApp;
+var S = Vue.reactive({
+  ready: false, boot: '正在打开真寻AI生图…', bootErr: false,
+  balance: 0, balanceShown: 0,
+  prompt: '', maxPrompt: 800,
+  mode: 'i2i',
+  ref: '', refName: '', autoRatio: '1:1',
+  ratios: ['1:1', '4:3', '3:4', '16:9', '9:16'],
+  ratio: 'auto', clarityKey: 'std',
+  sizes: {}, cost: 0, prices: {}, gateOk: true, gateMsg: '',
+  busy: false, pct: 0,
+  result: null, history: [],
+  toast: '', toastOn: false,
+  dragOver: false,
+  menu: '',
+  viewer: null, vs: 1, vx: 0, vy: 0, vn: false,
+  needLogin: false, loginStage: 1, loginTg: '', loginCode: '', loginBusy: false, loginMsg: ''
+});
+var TOKEN = '';
+var toastTimer = null, pctTimer = null;
+
+var IDEAS = [
+  {label: '油画', text: '把它重画成一幅柔和的油画，笔触宽而平滑，颜色干净安静'},
+  {label: '雪夜', text: '改成下雪的傍晚，灯光变暖，其他地方不要动'},
+  {label: '去巴黎', text: '把背景换成巴黎街景，主体和光线保持不变'},
+  {label: '电影海报', text: '做成一张电影海报，保留主体，加上片名和上映日期'},
+  {label: '3D 手办', text: '做成一个 3D 手办，放在亚克力底座上，棚拍光'}
+];
+
+function haptic(kind, style){
+  try {
+    if (!tg || !tg.HapticFeedback) return;
+    if (kind === 'notify') tg.HapticFeedback.notificationOccurred(style || 'success');
+    else if (kind === 'select') tg.HapticFeedback.selectionChanged();
+    else tg.HapticFeedback.impactOccurred(style || 'light');
+  } catch(e){}
+}
+function toast(msg){
+  S.toast = msg || ''; S.toastOn = true;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function(){ S.toastOn = false; }, 2000);
+}
+function api(path, opt){
+  opt = opt || {};
+  var h = {'Content-Type': 'application/json'};
+  if (TOKEN) h['X-Mahiro-Token'] = TOKEN;
+  var ctl = (opt.timeout && typeof AbortController !== 'undefined') ? new AbortController() : null;
+  var timer = ctl ? setTimeout(function(){ ctl.abort(); }, opt.timeout) : null;
+  function done(){ if (timer) { clearTimeout(timer); timer = null; } }
+  return fetch(path, {method: opt.method || 'GET', headers: h,
+    body: opt.body ? JSON.stringify(opt.body) : undefined,
+    signal: ctl ? ctl.signal : undefined})
+    .then(function(r){
+      return r.json().catch(function(){ return {}; }).then(function(j){
+        done();
+        if (!r.ok) throw new Error(j.error || ('请求失败 (' + r.status + ')'));
+        return j;
+      });
+    })
+    .catch(function(e){
+      done();
+      if (e && e.name === 'AbortError') throw new Error('加载超时，请点重试');
+      throw e;
+    });
+}
+function rollBalance(v){
+  v = v || 0;
+  var from = S.balanceShown || 0;
+  S.balance = v;
+  if (from === v) { S.balanceShown = v; return; }
+  var t0 = performance.now(), dur = 520;
+  function step(t){
+    var k = Math.min(1, (t - t0) / dur);
+    var e = 1 - Math.pow(1 - k, 3);
+    S.balanceShown = Math.round(from + (v - from) * e);
+    if (k < 1) requestAnimationFrame(step);
+  }
+  requestAnimationFrame(step);
+}
+
+function ratioNum(r){
+  var p = String(r || '1:1').split(':');
+  return (+p[0] || 1) / (+p[1] || 1);
+}
+function aspectOf(r){ return ratioNum(r).toFixed(4); }
+function effectiveRatio(){
+  if (S.ratio === 'auto') return S.autoRatio || '1:1';
+  return S.ratio;
+}
+function curSize(){
+  var m = S.sizes[S.clarityKey] || {};
+  return m[effectiveRatio()] || '';
+}
+function clarityName(k){
+  var m = {std: '1K', hd: '2K', '4k': '4K'};
+  return m[k] || k;
+}
+function priceNow(){
+  var p = (S.prices && S.prices[S.clarityKey]) || null;
+  if (p && p[effectiveRatio()] != null) return +p[effectiveRatio()];
+  return S.cost || 0;
+}
+function nearestRatio(w, h){
+  if (!w || !h) return '1:1';
+  var r = w / h, best = '1:1', bd = 99;
+  S.ratios.forEach(function(x){
+    var q = ratioNum(x);
+    var d = Math.abs(Math.log(r / q));
+    if (d < bd) { bd = d; best = x; }
+  });
+  return best;
+}
+
+function setMode(m){
+  if (S.busy) return;
+  S.mode = m; haptic('select');
+  if (m === 'txt' && S.ratio === 'auto') S.ratio = '1:1';
+  if (m === 'i2i' && S.ref) S.ratio = 'auto';
+}
+function useIdea(it){
+  S.prompt = it.text; haptic('select');
+}
+
+function toggleMenu(k){ S.menu = (S.menu === k) ? '' : k; haptic('select');
+  if (S.menu) Vue.nextTick(function(){ var el = document.querySelector('.menu'); if (el && el.scrollIntoView) el.scrollIntoView({block: 'nearest', behavior: 'smooth'}); });
+}
+function closeMenu(){ if (S.menu) S.menu = ''; }
+function clarityLabel(){ var m = {std: '1K', hd: '2K', '4k': '4K'}; return m[S.clarityKey] || S.clarityKey; }
+function ratioLabel(){ return S.ratio === 'auto' ? '原图比例' : S.ratio; }
+function clarityOpts(){ return [{v: 'std', label: '1K'}, {v: 'hd', label: '2K'}, {v: '4k', label: '4K'}]; }
+function ratioOpts(){ var a = S.ratios.slice(); if (S.ref) a.unshift('auto'); return a; }
+function pickClarity(k){ S.clarityKey = k; S.menu = ''; haptic('select'); }
+function pickRatioValue(r){ S.ratio = r; S.menu = ''; haptic('select'); }
+
+function handleFile(f){
+  if (!f) return;
+  if (!/^image\//.test(f.type || '')) { toast('请选择图片'); return; }
+  var rd = new FileReader();
+  rd.onload = function(){
+    var img = new Image();
+    img.onload = function(){
+      var mx = 1536, w = img.naturalWidth, h = img.naturalHeight;
+      var k = Math.min(1, mx / Math.max(w, h));
+      var cw = Math.max(1, Math.round(w * k)), ch = Math.max(1, Math.round(h * k));
+      var cv = document.createElement('canvas');
+      cv.width = cw; cv.height = ch;
+      cv.getContext('2d').drawImage(img, 0, 0, cw, ch);
+      S.ref = cv.toDataURL('image/jpeg', 0.86);
+      S.refName = f.name || '参考图';
+      S.autoRatio = nearestRatio(w, h);
+      if (S.mode === 'i2i') S.ratio = 'auto';
+      haptic('select');
+    };
+    img.onerror = function(){ toast('图片读不出来'); };
+    img.src = rd.result;
+  };
+  rd.readAsDataURL(f);
+}
+function onPick(e){
+  var f = e.target.files && e.target.files[0];
+  handleFile(f);
+  e.target.value = '';
+}
+function clearRef(){ S.ref = ''; S.refName = ''; haptic('light'); if (S.ratio === 'auto') S.ratio = '1:1'; }
+
+function onPaste(e){
+  var items = (e.clipboardData && e.clipboardData.files) || [];
+  if (items.length) { handleFile(items[0]); e.preventDefault(); }
+}
+function onDragOver(e){ e.preventDefault(); S.dragOver = true; }
+function onDragLeave(){ S.dragOver = false; }
+function onDrop(e){
+  e.preventDefault(); S.dragOver = false;
+  var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+  if (f) handleFile(f);
+}
+
+function startPct(){
+  clearInterval(pctTimer);
+  var t0 = Date.now();
+  pctTimer = setInterval(function(){
+    var el = (Date.now() - t0) / 1000;
+    var p = 93 * (1 - Math.exp(-el / 24));
+    if (p > S.pct) S.pct = Math.round(p);
+  }, 300);
+}
+
+function gen(){
+  if (S.busy) return;
+  var p = (S.prompt || '').trim();
+  if (!p) { toast('先写一句想画什么'); haptic('notify', 'warning'); return; }
+  if (S.mode === 'i2i' && !S.ref) { toast('先上传一张图'); haptic('notify', 'warning'); return; }
+  if (!S.gateOk) { toast(S.gateMsg || '还不能生图'); haptic('notify', 'error'); return; }
+  var _c = priceNow();
+  if (_c > 0 && S.balance < _c) { toast('积分不足'); haptic('notify', 'error'); return; }
+  S.busy = true; S.pct = 0; S.result = null;
+  haptic('impact', 'medium');
+  startPct();
+  var payload = {prompt: p, ratio: effectiveRatio(), clarity: S.clarityKey};
+  if (S.mode === 'i2i' && S.ref) payload.image = S.ref;
+  api('/mahiro/v1/image/generate', {method: 'POST', body: payload, timeout: 30000})
+    .then(function(r){
+      if (!r.job) throw new Error('提交失败');
+      return pollJob(r.job);
+    })
+    .then(function(res){
+      clearInterval(pctTimer);
+      S.pct = 100;
+      var r = res.result || {};
+      var item = {id: r.id, url: r.url, size: r.size, quality: r.quality,
+                  ratio: r.ratio, clarity: r.clarity, kind: r.kind, cost: r.cost,
+                  elapsed_ms: r.elapsed_ms, prompt: p,
+                  srcThumb: (r.kind === 'i2i' && S.ref) ? S.ref : ''};
+      S.result = item;
+      S.history.unshift(item);
+      if (S.history.length > 30) S.history.pop();
+      rollBalance(res.balance);
+      S.busy = false;
+      haptic('notify', 'success');
+    })
+    .catch(function(e){
+      clearInterval(pctTimer);
+      S.busy = false;
+      toast(e.message || '生成失败');
+      haptic('notify', 'error');
+    });
+}
+
+var _jobSeq = 0;
+function pollJob(jid){
+  var seq = ++_jobSeq;
+  return new Promise(function(resolve, reject){
+    var tries = 0;
+    function tick(){
+      if (seq !== _jobSeq) return;   // 已开新的一轮
+      api('/mahiro/v1/image/job/' + jid, {timeout: 15000}).then(function(r){
+        if (seq !== _jobSeq) return;
+        if (r.status === 'done') return resolve(r);
+        if (r.status === 'error') return reject(new Error(r.error || '生成失败'));
+        tries++;
+        setTimeout(tick, tries < 5 ? 1200 : 2500);
+      }).catch(function(e){
+        if (seq !== _jobSeq) return;
+        tries++;
+        if (tries > 240) return reject(e || new Error('生成超时'));
+        setTimeout(tick, 2000);
+      });
+    }
+    tick();
+  });
+}
+function again(){ gen(); }
+function view(h){ if (S.busy) return; S.result = h; haptic('light'); }
+function absUrl(u){ return (u && u.indexOf('http') !== 0) ? location.origin + u : u; }
+
+function download(){
+  var it = (S.viewer && S.viewer.url) ? S.viewer : S.result;
+  if (!it || !it.url) return;
+  var u = absUrl(it.url);
+  var name = 'zhenxun-' + (it.id || Date.now()) + '.png';
+  haptic('light');
+  try {
+    if (tg && tg.downloadFile && tg.isVersionAtLeast && tg.isVersionAtLeast('8.0')) {
+      tg.downloadFile({url: u, file_name: name});
+      return;
+    }
+  } catch(e){}
+  fetch(u).then(function(r){ return r.blob(); }).then(function(b){
+    var href = URL.createObjectURL(b);
+    var a = document.createElement('a');
+    a.href = href; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){ URL.revokeObjectURL(href); }, 5000);
+    toast('已开始下载');
+  }).catch(function(){
+    try { if (tg && tg.openLink) { tg.openLink(u); return; } } catch(e){}
+    window.open(u, '_blank');
+  });
+}
+
+/* ---- 长按看大图 ---- */
+var _lp = null, _pt = {x: 0, y: 0, moved: false};
+function pStart(e){
+  var t = e.touches && e.touches[0]; if (!t) return;
+  _pt.x = t.clientX; _pt.y = t.clientY; _pt.moved = false;
+  clearTimeout(_lp);
+  _lp = setTimeout(function(){
+    if (!_pt.moved) { haptic('impact', 'medium'); openViewer(S.result && S.result.url); }
+  }, 380);
+}
+function pMove(e){
+  var t = e.touches && e.touches[0]; if (!t) return;
+  if (Math.abs(t.clientX - _pt.x) > 8 || Math.abs(t.clientY - _pt.y) > 8) {
+    _pt.moved = true; clearTimeout(_lp);
+  }
+}
+function pEnd(){ clearTimeout(_lp); }
+
+function openViewer(u){
+  if (!u) return;
+  S.viewer = {url: u};
+  S.vs = 1; S.vx = 0; S.vy = 0; S.vn = false;
+}
+function closeViewer(){ S.viewer = null; }
+
+var _v = {mode: '', x0: 0, y0: 0, sx: 0, sy: 0, d0: 1, ss: 1, t0: 0, moved: false, last: 0};
+function vStart(e){
+  S.vn = true;
+  if (e.touches.length === 1){
+    var t = e.touches[0];
+    _v.mode = 'pan'; _v.x0 = t.clientX; _v.y0 = t.clientY;
+    _v.sx = S.vx; _v.sy = S.vy; _v.moved = false; _v.t0 = Date.now();
+  } else if (e.touches.length === 2){
+    var a = e.touches[0], b = e.touches[1];
+    _v.mode = 'pinch';
+    _v.d0 = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1;
+    _v.ss = S.vs; _v.sx = S.vx; _v.sy = S.vy;
+  }
+}
+function vMove(e){
+  if (e.cancelable) e.preventDefault();
+  if (_v.mode === 'pan' && e.touches.length === 1){
+    var t = e.touches[0];
+    var dx = t.clientX - _v.x0, dy = t.clientY - _v.y0;
+    if (Math.abs(dx) + Math.abs(dy) > 10) _v.moved = true;
+    if (S.vs > 1){ S.vx = _v.sx + dx; S.vy = _v.sy + dy; }
+    else { S.vy = Math.max(0, dy); S.vx = 0; }
+  } else if (_v.mode === 'pinch' && e.touches.length === 2){
+    var a = e.touches[0], b = e.touches[1];
+    var d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1;
+    S.vs = Math.min(6, Math.max(1, _v.ss * d / _v.d0));
+  }
+}
+function vEnd(e){
+  if (e.touches && e.touches.length > 0) return;
+  var dt = Date.now() - _v.t0;
+  if (_v.mode === 'pan'){
+    if (S.vs <= 1.02){
+      if (S.vy > 110) { closeViewer(); return; }
+      if (!_v.moved && dt < 260){
+        var now = Date.now();
+        if (now - _v.last < 320){ S.vs = 2.6; S.vx = 0; S.vy = 0; _v.last = 0; }
+        else _v.last = now;
+      }
+    }
+  }
+  if (S.vs <= 1.02){ S.vs = 1; S.vx = 0; S.vy = 0; }
+  _v.mode = '';
+  S.vn = false;
+}
+function vWheel(e){
+  S.vn = true;
+  S.vs = Math.min(6, Math.max(1, S.vs * (e.deltaY < 0 ? 1.15 : 0.87)));
+  if (S.vs <= 1.02){ S.vs = 1; S.vx = 0; S.vy = 0; }
+  setTimeout(function(){ S.vn = false; }, 80);
+}
+function fmtSec(ms){ return Math.max(1, Math.round((ms || 0) / 1000)) + 's'; }
+function sizeText(sz){ return String(sz || '').replace('x', ' × '); }
+
+var TPL = `
+<div class="tm cjk" v-if="!S.ready">
+  <div class="boot" v-if="!S.needLogin"><p>{{ S.boot }}</p>
+    <button class="key dark" v-if="S.bootErr" @click="retryBoot" style="margin-top:14px">点此重试</button>
+  </div>
+  <div class="login" v-else>
+    <div class="login-card">
+      <h2>用 Telegram 验证</h2>
+      <p v-if="S.loginStage === 1">你是在 Telegram 的浏览器里打开的，拿不到直接身份。填你的 Telegram 用户名（或数字 ID），机器人会私聊发你 6 位验证码。</p>
+      <p v-else>验证码已发到机器人的私聊（5 分钟内有效）。</p>
+      <input class="inp" v-if="S.loginStage === 1" v-model="S.loginTg" autocapitalize="off" autocomplete="off" placeholder="@username 或 数字 ID">
+      <input class="inp" v-else v-model="S.loginCode" inputmode="numeric" maxlength="6" placeholder="6 位验证码">
+      <button class="lbtn" v-if="S.loginStage === 1" :disabled="S.loginBusy" @click="loginRequest">发送验证码</button>
+      <template v-else>
+        <button class="lbtn" :disabled="S.loginBusy" @click="loginVerify">验证并进入</button>
+        <button class="lbtn ghost" @click="loginBack">换个账号</button>
+      </template>
+      <div class="lmsg" v-if="S.loginMsg">{{ S.loginMsg }}</div>
+    </div>
+    <div class="toast" :class="{on: S.toastOn}">{{ S.toast }}</div>
+  </div>
+</div>
+<div class="tm cjk" v-else @dragover="onDragOver" @dragleave="onDragLeave" @drop="onDrop" @paste="onPaste">
+  <header class="bar">
+    <div class="logo"><img class="logo-img" src="/mahiro/imageapp/logo.jpg" alt="">真寻AI生图</div>
+    <div class="side">
+      <span class="label">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v10M7 12h10"></path></svg>
+        积分 <b>{{ S.balanceShown }}</b>
+      </span>
+    </div>
+  </header>
+
+  <section class="opening">
+    <span class="label">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18.4 2.6a2.1 2.1 0 0 1 3 3L10 17l-4 1 1-4Z"></path></svg>
+      每张 {{ priceNow() }} 积分<span class="sep"></span>图生图<span class="sep"></span>文生图
+    </span>
+    <h1 class="title">真寻AI生图</h1>
+    <p class="title"><i>写一句，画出来。</i></p>
+    <p class="intro">上传一张图，说一句想把它变成什么；或者只写一句话，从零开始画。大约半分钟到两分钟出图。</p>
+    <p class="intro" v-if="!S.gateOk" style="color:#b45309">{{ S.gateMsg }}</p>
+  </section>
+
+  <div class="frame">
+    <section class="stand">
+      <div class="maker" :class="{over: S.dragOver}">
+        <div class="give">
+          <div class="modes" role="tablist">
+            <i class="modes-ind" :style="{'--i': S.mode === 'i2i' ? 0 : 1}"></i>
+            <button :class="{on: S.mode === 'i2i'}" @click="setMode('i2i')">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="3"></rect><path d="m4 16 4.5-4.5 4 4 3-3 4.5 4.5"></path><circle cx="9" cy="9.5" r="1.3"></circle></svg>图生图
+            </button>
+            <button :class="{on: S.mode === 'txt'}" @click="setMode('txt')">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6h14M5 12h14M5 18h8"></path></svg>文生图
+            </button>
+          </div>
+
+          <template v-if="S.mode === 'i2i'">
+            <div class="drop" v-if="!S.ref">
+              <input type="file" accept="image/*" @change="onPick">
+              <span class="ico">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m0 0-5 5m5-5 5 5M5 20h14"></path></svg>
+              </span>
+              <b>上传图片</b>
+              <small>也可以拖进来或直接粘贴</small>
+            </div>
+            <div class="tray" v-else>
+              <div class="thumb">
+                <img :src="S.ref" alt="">
+                <button class="unpick" @click="clearRef">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"></path></svg>
+                </button>
+              </div>
+              <button class="add">
+                <input type="file" accept="image/*" @change="onPick">
+                <span class="plus">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg>
+                </span>
+                换一张<small>点这里换，或拖进来</small>
+              </button>
+            </div>
+          </template>
+
+          <div class="box">
+            <textarea class="wish" v-model="S.prompt" :maxlength="S.maxPrompt"
+              :placeholder="S.mode === 'i2i' ? '说一句想把这张图变成什么' : '写一句想看的画面'"></textarea>
+            <div class="borrow">
+              <em>试试</em>
+              <span class="picks">
+                <button class="idea" v-for="it in IDEAS" :key="it.label" @click="useIdea(it)">{{ it.label }}</button>
+              </span>
+            </div>
+          </div>
+
+          <div class="opts">
+            <div class="opt">
+              <span class="lab">尺寸</span>
+              <div class="selwrap" :class="{open: S.menu === 'clarity'}">
+                <button type="button" class="sel" @click.stop="toggleMenu('clarity')">
+                  <span>{{ clarityLabel() }}</span>
+                  <svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"></path></svg>
+                </button>
+                <transition name="pop">
+                  <div class="menu" v-if="S.menu === 'clarity'">
+                    <button type="button" v-for="(o, i) in clarityOpts()" :key="o.v" class="mi"
+                      :class="{on: S.clarityKey === o.v}" :style="{animationDelay: (i * 30) + 'ms'}"
+                      @click.stop="pickClarity(o.v)">
+                      <span>{{ o.label }}</span>
+                      <svg class="tick" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg>
+                    </button>
+                  </div>
+                </transition>
+              </div>
+            </div>
+            <div class="opt">
+              <span class="lab">比例</span>
+              <div class="selwrap" :class="{open: S.menu === 'ratio'}">
+                <button type="button" class="sel" @click.stop="toggleMenu('ratio')">
+                  <span>{{ ratioLabel() }}</span>
+                  <svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"></path></svg>
+                </button>
+                <transition name="pop">
+                  <div class="menu" v-if="S.menu === 'ratio'">
+                    <button type="button" v-for="(r, i) in ratioOpts()" :key="r" class="mi"
+                      :class="{on: S.ratio === r}" :style="{animationDelay: (i * 30) + 'ms'}"
+                      @click.stop="pickRatioValue(r)">
+                      <span>{{ r === 'auto' ? '原图比例' : r }}</span>
+                      <svg class="tick" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg>
+                    </button>
+                  </div>
+                </transition>
+              </div>
+            </div>
+          </div>
+
+          <button class="key dark make" :class="{busy: S.busy}" :disabled="S.busy" @click="gen">
+            {{ S.busy ? '正在画' : '生成' }}<small>{{ S.busy ? (S.pct + '%') : (priceNow() + ' 积分') }}</small>
+          </button>
+        </div>
+
+        <div class="stage">
+          <div class="top">
+            <span class="tag"><template v-if="S.busy">生成中</template><template v-else-if="S.result">成片<i class="tsep"></i>长按看大图</template><template v-else>预览</template></span>
+            <div class="acts" v-if="S.result && !S.busy">
+              <button class="act" @click="download">下载</button>
+              <button class="act main" @click="again">再来一张</button>
+            </div>
+          </div>
+
+          <div class="mount">
+            <div class="await" v-if="S.busy">
+              <span class="ico">
+                <svg class="spin" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3a9 9 0 1 0 9 9"></path></svg>
+              </span>
+              <b>正在画…</b>
+              <span>{{ S.pct }}%</span>
+              <div class="pbar"><i :style="{width: S.pct + '%'}"></i></div>
+            </div>
+            <div class="show" v-else-if="S.result" :style="{'--r': aspectOf(S.result.ratio)}">
+              <div class="print" :style="{'--r': aspectOf(S.result.ratio)}">
+                <img :key="S.result.url" :src="S.result.url" class="dev" alt=""
+                  @touchstart="pStart" @touchmove="pMove" @touchend="pEnd" @touchcancel="pEnd"
+                  @click="openViewer(S.result.url)" @contextmenu.prevent>
+                <i class="sweep" :key="'sw' + S.result.url"></i>
+                <span class="was" v-if="S.result.srcThumb" @click.stop="openViewer(S.result.srcThumb)" :style="{'--r': aspectOf(S.result.ratio)}">
+                  <img :src="S.result.srcThumb" alt=""><span>原图</span>
+                </span>
+              </div>
+              <p class="said">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m0 0-5-5m5 5-5 5"></path></svg>
+                <span>「{{ S.result.prompt }}」</span>
+              </p>
+            </div>
+            <div class="await" v-else>
+              <span class="ico">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="3"></rect><path d="m4 16 4.5-4.5 4 4 3-3 4.5 4.5"></path><circle cx="9" cy="9.5" r="1.3"></circle></svg>
+              </span>
+              <b>这里会出现你的图</b>
+              <span>{{ S.mode === 'i2i' ? '上传一张图，写一句想怎么改' : '写一句想看的画面，点生成' }}</span>
+            </div>
+          </div>
+
+          <div class="film" v-if="S.history.length">
+            <span class="lab">最近</span>
+            <button class="shot" v-for="(h, i) in S.history" :key="h.id"
+              :style="{animationDelay: Math.min(i * 30, 300) + 'ms'}"
+              :class="{on: S.result && S.result.id === h.id}" @click="view(h)">
+              <img :src="h.url" alt="">
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <transition name="viewer">
+    <div class="viewer" v-if="S.viewer">
+      <div class="vstage" @touchstart="vStart" @touchmove="vMove" @touchend="vEnd" @touchcancel="vEnd" @wheel.prevent="vWheel">
+        <img :src="S.viewer.url" alt="" draggable="false" :class="{nt: S.vn}"
+          :style="{transform: 'translate3d(' + S.vx + 'px,' + S.vy + 'px,0) scale(' + S.vs + ')'}">
+      </div>
+      <button class="vclose" @click="closeViewer">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"></path></svg>
+      </button>
+      <div class="vbar">
+        <span class="vzoom">{{ S.vs.toFixed(1) }}×</span>
+        <button class="vbtn" @click="download">下载</button>
+      </div>
+    </div>
+  </transition>
+
+  <div class="toast" :class="{on: S.toastOn}">{{ S.toast }}</div>
+</div>`;
+
+var App = {
+  template: TPL,
+  data: function(){ return { S: S, IDEAS: IDEAS }; },
+  mounted: function(){
+    document.addEventListener('click', closeMenu);
+  },
+  methods: {
+    toggleMenu: toggleMenu,
+    clarityLabel: clarityLabel,
+    ratioLabel: ratioLabel,
+    clarityOpts: clarityOpts,
+    ratioOpts: ratioOpts,
+    pickClarity: pickClarity,
+    pickRatioValue: pickRatioValue,
+    setMode: setMode,
+    useIdea: useIdea,
+    onPick: onPick,
+    clearRef: clearRef,
+    gen: gen,
+    again: again,
+    view: view,
+    save: download,
+    download: download,
+    openViewer: openViewer,
+    closeViewer: closeViewer,
+    pStart: pStart,
+    pMove: pMove,
+    pEnd: pEnd,
+    vStart: vStart,
+    vMove: vMove,
+    vEnd: vEnd,
+    vWheel: vWheel,
+    retryBoot: retryBoot,
+    loginRequest: loginRequest,
+    loginVerify: loginVerify,
+    loginBack: loginBack,
+    priceNow: priceNow,
+    aspectOf: aspectOf,
+    onPaste: onPaste,
+    onDragOver: onDragOver,
+    onDragLeave: onDragLeave,
+    onDrop: onDrop
+  }
+};
+
+Vue.createApp(App).mount('#app');
+
+function applyOptions(o){
+  S.balance = o.balance || 0; S.balanceShown = 0;
+  S.cost = o.cost || 0;
+  S.prices = o.prices || {};
+  S.gateOk = o.gate_ok !== false;
+  S.gateMsg = o.gate_msg || '';
+  S.ratios = o.ratios || S.ratios;
+  S.sizes = o.sizes || {};
+  S.maxPrompt = o.max_prompt || 800;
+  S.history = o.history || [];
+  if (S.history.length) S.result = S.history[0];
+  rollBalance(o.balance);
+  S.ready = true;
+}
+
+function loginRequest(){
+  var tgv = (S.loginTg || '').trim();
+  if (!tgv) { toast('先填 Telegram 用户名或 ID'); haptic('notify', 'warning'); return; }
+  S.loginBusy = true; S.loginMsg = '';
+  api('/mahiro/v1/auth/request', {method: 'POST', body: {tg: tgv}, timeout: 20000})
+    .then(function(r){
+      S.loginBusy = false; S.loginStage = 2;
+      toast('验证码已发到机器人的私聊');
+      haptic('notify', 'success');
+    })
+    .catch(function(e){ S.loginBusy = false; S.loginMsg = e.message || '发送失败'; haptic('notify', 'error'); });
+}
+function loginVerify(){
+  var tgv = (S.loginTg || '').trim(), code = (S.loginCode || '').trim();
+  if (!code) { toast('填 6 位验证码'); return; }
+  S.loginBusy = true; S.loginMsg = '';
+  api('/mahiro/v1/auth/verify', {method: 'POST', body: {tg: tgv, code: code}, timeout: 20000})
+    .then(function(r){
+      TOKEN = r.token;
+      return api('/mahiro/v1/image/options', {timeout: 20000});
+    })
+    .then(function(o){
+      S.loginBusy = false;
+      S.needLogin = false;
+      applyOptions(o);
+      haptic('notify', 'success');
+    })
+    .catch(function(e){ S.loginBusy = false; S.loginMsg = e.message || '验证失败'; haptic('notify', 'error'); });
+}
+function loginBack(){ S.loginStage = 1; S.loginCode = ''; S.loginMsg = ''; }
+
+function boot(){
+  try { if (tg) { tg.ready(); tg.expand(); } } catch(e){}
+  try { if (tg && tg.setHeaderColor) tg.setHeaderColor('#ffffff'); } catch(e){}
+  try { if (tg && tg.setBackgroundColor) tg.setBackgroundColor('#ffffff'); } catch(e){}
+  var initData = (tg && tg.initData) || '';
+  if (!initData) {
+    // 在 Telegram 的「应用内浏览器」/普通浏览器里打开：拿不到 initData → 走 Telegram 验证码登录
+    S.needLogin = true;
+    return;
+  }
+  api('/mahiro/v1/image/webapp/auth', {method: 'POST', body: {initData: initData}, timeout: 20000})
+    .then(function(o){
+      TOKEN = o.token;
+      applyOptions(o);
+    })
+    .catch(function(e){ S.bootErr = true; S.boot = '打开失败：' + (e.message || e); });
+}
+function retryBoot(){ S.bootErr = false; S.boot = '正在打开真寻AI生图…'; boot(); }
+boot();
+})();
+});
+</script>
+</body>
+</html>

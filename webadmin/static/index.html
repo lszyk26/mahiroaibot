@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#090909">
 <title>真寻 AI · 管理台</title>
-<link rel="stylesheet" href="/static/app.css?v=14">
+<link rel="stylesheet" href="/static/app.css?v=19">
 </head>
 <body>
 <div id="app" v-cloak>
@@ -89,6 +89,19 @@
                 <div class="kpi"><div class="k">余额总量</div><div class="v"><x-num :value="ov.data.users.balance"></x-num></div><div class="s">积分</div></div>
                 <div class="kpi"><div class="k">今日新增</div><div class="v"><x-num :value="ov.data.users.new_today"></x-num></div><div class="s"><span class="trend mini" :class="trendClass(newTrend)">{{ trendText(newTrend) }}</span> 昨日 {{ ov.data.users.new_yday }}</div></div>
                 <div class="kpi"><div class="k">今日活跃</div><div class="v"><x-num :value="ov.data.users.active_today"></x-num></div><div class="s"><span class="trend mini" :class="trendClass(activeTrend)">{{ trendText(activeTrend) }}</span> 昨日 {{ ov.data.users.active_yday }}</div></div>
+              </div>
+
+              <div class="card" v-if="ov.data.image">
+                <div class="card-h">
+                  <span>生图</span>
+                  <span class="muted">昨日 {{ n(ov.data.image.users_yday) }} 人 · {{ n(ov.data.image.calls_yday) }} 次</span>
+                </div>
+                <div class="hero-foot month-foot ig-foot">
+                  <div class="hf"><b><x-num :value="ov.data.image.users"></x-num></b><span>使用人数</span></div>
+                  <div class="hf"><b><x-num :value="ov.data.image.users_today"></x-num></b><span>今日人数</span></div>
+                  <div class="hf"><b><x-num :value="ov.data.image.calls"></x-num></b><span>累计次数</span></div>
+                  <div class="hf"><b><x-num :value="ov.data.image.calls_today"></x-num></b><span>今日次数</span></div>
+                </div>
               </div>
 
               <div class="card">
@@ -499,6 +512,7 @@
             </template>
           </section>
 
+
           <!-- 提示词 -->
           <section v-if="tab==='pr'">
             <div v-if="pr.loading && !pr.info" class="stack">
@@ -538,6 +552,196 @@
                 <div v-if="!pr.backups.length" class="muted">还没有备份</div>
               </div>
               <div class="note">文本编辑区按原样保存，不做格式清洗。保存前会先展示逐行差异，可随时撤回或恢复旧版。</div>
+            </template>
+          </section>
+
+
+          <!-- 工单 -->
+          <section v-if="tab==='tk'">
+            <div class="seg">
+              <span class="seg-pill" :style="{transform: 'translateX(' + ticketTabIndex * 100 + '%)'}"></span>
+              <button v-for="s in ticketTabs" :key="s.k" :class="{on: tk.status===s.k}" @click="switchTicketStatus(s.k)">{{ s.n }} {{ tk.counts[s.k] || 0 }}</button>
+            </div>
+            <div v-if="tk.loading && !tk.rows.length" class="list">
+              <div class="row skeleton-row" v-for="i in 4" :key="i"><div class="grow"><div class="sk" style="width:45%"></div><div class="sk" style="width:70%;margin-top:8px"></div></div></div>
+            </div>
+            <div v-else-if="tk.error" class="err">
+              <div class="err-t">工单加载失败</div><div class="err-s">{{ tk.error }}</div>
+              <button class="btn" @click="loadTk(false)">重试</button>
+            </div>
+            <template v-else>
+              <div class="list" v-if="tk.rows.length">
+                <button class="row" v-for="(t,i) in tk.rows" :key="t.id" :style="{'--i': Math.min(i,8)}" @click="openTicket(t.id)">
+                  <div class="row-main">
+                    <div class="row-t">#{{ t.id }} {{ t.title || t.tag_cn }}</div>
+                    <div class="row-s">用户 {{ t.uid }} {{ t.user_name }} ｜ {{ when(t.created_at) }}</div>
+                  </div>
+                  <div class="row-side">
+                    <span class="chip" :class="t.status==='resolved' ? 'good' : (t.status==='closed' ? '' : 'warn')">{{ t.status_cn }}</span>
+                  </div>
+                </button>
+              </div>
+              <div v-else class="empty"><div class="err-t">这一栏是空的</div></div>
+              <button class="btn block ghost" v-if="tk.total > tk.rows.length" @click="moreTk" :disabled="tk.busy">
+                {{ tk.busy ? '加载中…' : ('加载更多（' + tk.rows.length + '/' + tk.total + '）') }}
+              </button>
+            </template>
+          </section>
+
+          <!-- 模式管理 -->
+          <section v-if="tab==='md'">
+            <div class="row-inp">
+              <input class="inp" v-model.trim="newModeName" maxlength="40" placeholder="新模式名称">
+              <button class="btn" @click="createMode" :disabled="!newModeName">新增</button>
+            </div>
+            <div v-if="md.loading && !md.rows.length" class="list">
+              <div class="row skeleton-row" v-for="i in 3" :key="i"><div class="grow"><div class="sk" style="width:40%"></div><div class="sk" style="width:65%;margin-top:8px"></div></div></div>
+            </div>
+            <div v-else-if="md.error" class="err">
+              <div class="err-t">模式加载失败</div><div class="err-s">{{ md.error }}</div>
+              <button class="btn" @click="loadMd">重试</button>
+            </div>
+            <template v-else>
+              <div class="list" v-if="md.rows.length">
+                <button class="row" v-for="(m,i) in md.rows" :key="m.id" :style="{'--i': Math.min(i,8)}" @click="openMode(m.id)">
+                  <div class="row-main">
+                    <div class="row-t">#{{ m.id }} {{ m.name }}</div>
+                    <div class="row-s">{{ m.price_cn }} ｜ {{ m.prompt_len }} 字 ｜ 用过 {{ m.used }} 次</div>
+                  </div>
+                  <div class="row-side"><span class="chip" :class="m.enabled ? 'good' : ''">{{ m.enabled ? '上架' : '草稿' }}</span></div>
+                </button>
+              </div>
+              <div v-else class="empty"><div class="err-t">还没有模式</div></div>
+            </template>
+          </section>
+
+          <!-- 官转灰度 -->
+          <section v-if="tab==='gr'">
+            <div v-if="gr.loading && !gr.loaded" class="stack">
+              <div class="card"><div class="sk" style="width:100%;height:120px"></div></div>
+              <div class="card"><div class="sk" style="width:60%"></div><div class="sk" style="width:90%;margin-top:10px"></div></div>
+            </div>
+            <div v-else-if="gr.error" class="err">
+              <div class="err-t">灰度加载失败</div><div class="err-s">{{ gr.error }}</div>
+              <button class="btn" @click="loadGr">重试</button>
+            </div>
+            <template v-else>
+              <div class="card">
+                <div class="card-h">官转灰度
+                  <span class="chip" :class="gr.enabled ? 'good' : 'bad'">{{ gr.enabled ? '已开启' : '已关闭' }}</span>
+                </div>
+                <div class="kv"><span>名单</span><span>{{ gr.uids.length }} 人</span></div>
+                <div class="ops two">
+                  <button class="btn op" @click="grayAction('toggle')" :disabled="grayBusy">{{ gr.enabled ? '关闭灰度' : '开启灰度' }}</button>
+                  <button class="btn op danger" @click="grayAction('clear')" :disabled="grayBusy || !gr.uids.length">清空名单</button>
+                </div>
+                <div class="note">名单内用户强制走 official 渠道，名单外按各自选择走 WB。</div>
+              </div>
+              <div class="card">
+                <div class="card-h">名单 {{ gr.uids.length }} 人</div>
+                <div class="mini-row" v-for="u in gr.uids" :key="u.uid">
+                  <span class="mono">{{ u.uid }}</span>
+                  <span class="grow ellipsis">{{ u.name || '—' }}</span>
+                  <button class="btn op" @click="grayRemove(u.uid)" :disabled="grayBusy">移除</button>
+                </div>
+                <div v-if="!gr.uids.length" class="muted">名单为空</div>
+              </div>
+              <div class="card">
+                <div class="card-h">添加 UID</div>
+                <div class="row-inp" style="margin-bottom:0">
+                  <input class="inp" v-model.trim="grayAdd" inputmode="numeric" placeholder="多个用空格或逗号隔开">
+                  <button class="btn" @click="grayAddUids" :disabled="grayBusy || !grayAdd">加入</button>
+                </div>
+              </div>
+            </template>
+          </section>
+
+          <!-- 渠道管理 -->
+          <section v-if="tab==='ch'">
+            <div v-if="ch.loading && !ch.rows.length" class="list">
+              <div class="row skeleton-row" v-for="i in 3" :key="i"><div class="grow"><div class="sk" style="width:45%"></div><div class="sk" style="width:70%;margin-top:8px"></div></div></div>
+            </div>
+            <div v-else-if="ch.error" class="err">
+              <div class="err-t">渠道加载失败</div><div class="err-s">{{ ch.error }}</div>
+              <button class="btn" @click="loadCh">重试</button>
+            </div>
+            <template v-else>
+              <div class="list" v-if="ch.rows.length">
+                <button class="row" v-for="(c,i) in ch.rows" :key="c.key" :style="{'--i': Math.min(i,8)}" @click="openChannel(c.key)">
+                  <div class="row-main">
+                    <div class="row-t">{{ c.name }} <span class="muted mono">{{ c.key }}</span></div>
+                    <div class="row-s">{{ c.api_base || '没填地址' }} ｜ {{ c.models }} 个模型</div>
+                  </div>
+                  <div class="row-side">
+                    <span class="chip" :class="c.disabled ? 'bad' : (c.ready ? 'good' : 'warn')">{{ c.disabled ? '停用' : (c.ready ? '可用' : '缺密钥') }}</span>
+                    <span class="chip mini" v-if="c.default">默认</span>
+                  </div>
+                </button>
+              </div>
+              <div v-else class="empty"><div class="err-t">没有渠道</div></div>
+            </template>
+          </section>
+
+          <!-- 号池管理 -->
+          <section v-if="tab==='pl'">
+            <div class="seg seg5">
+              <span class="seg-pill" :style="{transform: 'translateX(' + poolTabIndex * 100 + '%)'}"></span>
+              <button v-for="s in poolTabs" :key="s.k" :class="{on: pl.state===s.k}" @click="switchPoolState(s.k)">{{ s.n }}</button>
+            </div>
+            <div class="search">
+              <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+              <input v-model="pl.q" @keyup.enter="doPoolSearch" placeholder="账号名 / uid / 备注 / 编号" inputmode="search" enterkeyhint="search">
+              <button class="copy-btn" @click="doPoolSearch">搜索</button>
+            </div>
+            <div class="muted pool-stat" v-if="pl.stats">共 {{ pl.stats.all || 0 }} 个 ｜ 正常 {{ pl.stats.ok || 0 }} ｜ 待审 {{ pl.stats.pending || 0 }} ｜ 撤回 {{ pl.stats.revoked || 0 }} ｜ 幽灵 {{ pl.stats.ghost || 0 }}</div>
+            <div v-if="pl.loading && !pl.accounts.length" class="list">
+              <div class="row skeleton-row" v-for="i in 4" :key="i"><div class="grow"><div class="sk" style="width:45%"></div><div class="sk" style="width:70%;margin-top:8px"></div></div></div>
+            </div>
+            <div v-else-if="pl.error" class="err">
+              <div class="err-t">号池加载失败</div><div class="err-s">{{ pl.error }}</div>
+              <button class="btn" @click="loadPl(false)">重试</button>
+            </div>
+            <template v-else>
+              <div class="list" v-if="pl.accounts.length">
+                <button class="row" v-for="a in pl.accounts" :key="a.id" @click="openPoolItem(a.id)">
+                  <div class="row-main">
+                    <div class="row-t">#{{ a.id }} {{ a.label }}</div>
+                    <div class="row-s">{{ a.realm || '?' }} ｜ 余额 {{ a.credits }} ｜ 24h {{ a.calls_24h }} 次</div>
+                  </div>
+                  <div class="row-side">
+                    <span class="chip" :class="a.state==='ok' ? 'good' : (a.state==='revoked' ? 'bad' : 'warn')">{{ poolStateCn(a.state) }}</span>
+                    <span class="chip mini" v-if="a.ghost">幽灵</span>
+                    <span class="chip mini bad" v-if="a.hub_missing">无号文件</span>
+                  </div>
+                </button>
+              </div>
+              <div v-else class="empty"><div class="err-t">没有符合条件的号</div></div>
+              <button class="btn block ghost" v-if="pl.total > pl.accounts.length" @click="morePool" :disabled="pl.busy">
+                {{ pl.busy ? '加载中…' : ('加载更多（' + pl.accounts.length + '/' + pl.total + '）') }}
+              </button>
+            </template>
+          </section>
+
+          <!-- 模型与计费 -->
+          <section v-if="tab==='ml'">
+            <div v-if="ml.loading && !ml.channels.length" class="stack">
+              <div class="card"><div class="sk" style="width:100%;height:120px"></div></div>
+              <div class="card"><div class="sk" style="width:60%"></div><div class="sk" style="width:90%;margin-top:10px"></div></div>
+            </div>
+            <div v-else-if="ml.error" class="err">
+              <div class="err-t">模型加载失败</div><div class="err-s">{{ ml.error }}</div>
+              <button class="btn" @click="loadMl">重试</button>
+            </div>
+            <template v-else>
+              <div class="muted" style="margin-bottom:8px">{{ ml.peak }}</div>
+              <div class="card" v-for="c in ml.channels" :key="c.key">
+                <div class="card-h"><span>{{ c.name }}</span><span class="muted mono">{{ c.key }}</span></div>
+                <div class="mini-row" v-for="m in c.models" :key="m.name">
+                  <span class="grow ellipsis mono">{{ m.name }}</span>
+                  <span class="muted ellipsis">{{ m.price }}</span>
+                </div>
+                <div v-if="!c.models.length" class="muted">没有模型</div>
+              </div>
             </template>
           </section>
 
@@ -681,6 +885,116 @@
           </div>
           <div class="note">补单会立即入账并结算返佣；作废只针对待支付订单。两者都会写入管理审计。</div>
         </div>
+
+        <div v-else-if="sheet.kind==='ticket'" class="sheet-b">
+          <div class="kv"><span>状态</span><span class="chip" :class="sheet.data.ticket.status==='resolved' ? 'good' : (sheet.data.ticket.status==='closed' ? '' : 'warn')">{{ sheet.data.ticket.status_cn }}</span></div>
+          <div class="kv"><span>标签 / 优先级</span><span>{{ sheet.data.ticket.tag_cn }} ｜ {{ sheet.data.ticket.priority_cn }}</span></div>
+          <div class="kv"><span>用户</span><button class="link mono" @click="openUser({user_id: sheet.data.ticket.uid})">{{ sheet.data.ticket.uid }} {{ sheet.data.user.first_name || '' }}</button></div>
+          <div class="kv"><span>创建</span><span>{{ when(sheet.data.ticket.created_at) }}</span></div>
+
+          <div class="tk-msgs">
+            <div class="tk-msg" v-for="m in sheet.data.msgs" :key="m.id" :class="m.role">
+              <div class="tk-meta">{{ m.role === 'user' ? '用户' : '管理员' }} ｜ {{ when(m.created_at) }}</div>
+              <div class="tk-body">{{ m.body || '（空）' }}</div>
+              <div class="muted" v-if="m.media">含 {{ m.media }} 个附件（在 Telegram 里看）</div>
+            </div>
+          </div>
+
+          <template v-if="sheet.data.ticket.status !== 'closed'">
+            <label class="field">
+              <span>回复用户</span>
+              <textarea class="ta" rows="3" v-model="tkReply" placeholder="写回复内容"></textarea>
+            </label>
+            <button class="btn pri block" @click="sendTicketReply" :disabled="tkBusy || !tkReply.trim()">{{ tkBusy ? '发送中…' : '发送回复' }}</button>
+            <div class="ops two">
+              <button class="btn op" @click="setTicketStatus('resolved')" :disabled="tkBusy">标记已解决</button>
+              <button class="btn op danger" @click="setTicketStatus('closed')" :disabled="tkBusy">关闭工单</button>
+            </div>
+          </template>
+          <button v-else class="btn block" @click="setTicketStatus('open')" :disabled="tkBusy">重新打开</button>
+          <button class="btn block ghost" @click="closeSheet">返回工单列表</button>
+        </div>
+
+        <div v-else-if="sheet.kind==='mode'" class="sheet-b">
+          <div class="kv"><span>状态</span><span class="chip" :class="sheet.data.mode.enabled ? 'good' : ''">{{ sheet.data.mode.enabled ? '已上架' : '草稿' }}</span></div>
+          <div class="kv"><span>收费</span><span>{{ sheet.data.mode.price_cn }}</span></div>
+          <div class="kv"><span>使用</span><span>{{ sheet.data.mode.used }} 次</span></div>
+
+          <label class="field"><span>名称</span><input v-model.trim="modeEdit.name" maxlength="40"></label>
+          <label class="field"><span>简介</span><input v-model.trim="modeEdit.intro" maxlength="200"></label>
+          <button class="btn block" @click="saveModeMeta" :disabled="modeBusy">保存名称与简介</button>
+
+          <label class="field"><span>提示词</span>
+            <textarea class="ta ta-prompt" v-model="modeEdit.prompt" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+          </label>
+          <button class="btn block pri" @click="saveModePrompt" :disabled="modeBusy">保存提示词</button>
+
+          <div class="card">
+            <div class="card-h">收费</div>
+            <div class="chips">
+              <button class="chip" :class="{on: modeEdit.price_type==='free'}" @click="modeEdit.price_type='free'">免费</button>
+              <button class="chip" :class="{on: modeEdit.price_type==='points'}" @click="modeEdit.price_type='points'">按次扣积分</button>
+              <button class="chip" :class="{on: modeEdit.price_type==='multiplier'}" @click="modeEdit.price_type='multiplier'">按倍率</button>
+            </div>
+            <label class="field" v-if="modeEdit.price_type !== 'free'"><span>数值</span>
+              <input type="number" step="0.1" min="0" v-model.number="modeEdit.price_value">
+            </label>
+            <button class="btn block" @click="saveModePrice" :disabled="modeBusy">保存收费</button>
+          </div>
+
+          <div class="ops two">
+            <button class="btn op" @click="toggleMode" :disabled="modeBusy">{{ sheet.data.mode.enabled ? '下架' : '上架' }}</button>
+            <button class="btn op danger" @click="deleteMode" :disabled="modeBusy">删除</button>
+          </div>
+          <button class="btn block ghost" @click="closeSheet">返回模式列表</button>
+        </div>
+
+        <div v-else-if="sheet.kind==='channel'" class="sheet-b">
+          <div class="kv"><span>渠道</span><b>{{ sheet.data.channel.name }} <span class="muted mono">{{ sheet.data.channel.key }}</span></b></div>
+          <div class="kv"><span>地址</span><span class="mono ellipsis">{{ sheet.data.channel.api_base || '—' }}</span></div>
+          <div class="kv"><span>密钥</span><span class="mono">{{ sheet.data.channel.key_mask }}</span></div>
+          <div class="kv"><span>计费</span><span>{{ sheet.data.channel.billing }}</span></div>
+          <div class="kv"><span>状态</span><span class="chip" :class="sheet.data.channel.disabled ? 'bad' : (sheet.data.channel.ready ? 'good' : 'warn')">{{ sheet.data.channel.disabled ? '停用' : (sheet.data.channel.ready ? '可用' : '缺密钥') }}</span></div>
+
+          <div class="ops two">
+            <button class="btn op" v-if="!sheet.data.channel.default" @click="channelAction('default')" :disabled="chBusy">设为默认</button>
+            <button class="btn op" @click="channelAction('toggle')" :disabled="chBusy">{{ sheet.data.channel.disabled ? '恢复启用' : '停用' }}</button>
+          </div>
+          <button class="btn block" @click="channelAction('test')" :disabled="chBusy">{{ chBusy ? '处理中…' : '测试连通' }}</button>
+          <div class="test-out" v-if="chTest">{{ chTest }}</div>
+
+          <div class="card">
+            <div class="card-h"><span>模型 {{ sheet.data.models.length }} 个</span><span class="muted">{{ sheet.data.peak }}</span></div>
+            <div class="mini-row" v-for="m in sheet.data.models" :key="m.name">
+              <span class="grow ellipsis mono">{{ m.name }}</span>
+              <span class="muted ellipsis">{{ m.price }}</span>
+              <button class="btn op" @click="channelModelToggle(m)" :disabled="chBusy">{{ m.enabled ? '停用' : '启用' }}</button>
+            </div>
+            <div v-if="!sheet.data.models.length" class="muted">还没有模型</div>
+          </div>
+          <button class="btn block ghost" @click="closeSheet">返回渠道列表</button>
+        </div>
+
+        <div v-else-if="sheet.kind==='poolitem'" class="sheet-b">
+          <div class="kv"><span>账号</span><b>#{{ sheet.data.item.id }} {{ sheet.data.item.label }}</b></div>
+          <div class="kv"><span>状态</span><span class="chip" :class="sheet.data.item.state==='ok' ? 'good' : (sheet.data.item.state==='revoked' ? 'bad' : 'warn')">{{ poolStateCn(sheet.data.item.state) }}</span></div>
+          <div class="kv"><span>区服 / 归属</span><span>{{ sheet.data.item.realm || '?' }} ｜ {{ sheet.data.item.user_id }} {{ sheet.data.item.username || '' }}</span></div>
+          <div class="kv"><span>上游 uid</span><span class="mono ellipsis">{{ sheet.data.item.uid_ref || '—' }}</span></div>
+          <div class="kv"><span>余额 / 24h</span><span>{{ sheet.data.item.credits }} ｜ {{ sheet.data.item.calls_24h }} 次</span></div>
+          <div class="kv"><span>建档 / 最后活动</span><span>{{ sheet.data.item.created_at || '—' }} ｜ {{ sheet.data.item.last_seen || '—' }}</span></div>
+          <div class="kv" v-if="sheet.data.item.hub"><span>上游号文件</span><span>{{ sheet.data.item.hub.enabled ? '启用' : '停用' }} ｜ {{ sheet.data.item.hub.remain }} / {{ sheet.data.item.hub.size }}</span></div>
+          <div class="kv" v-if="sheet.data.item.hub_missing"><span>上游号文件</span><span class="bad-t">不在池子里</span></div>
+          <div class="kv" v-if="sheet.data.item.note"><span>备注</span><span class="ellipsis">{{ sheet.data.item.note }}</span></div>
+
+          <div class="ops two">
+            <button class="btn op" v-if="sheet.data.item.state === 'ok'" @click="poolAction('off')" :disabled="chBusy">停用（移出池子）</button>
+            <button class="btn op" v-else @click="poolAction('on')" :disabled="chBusy">恢复入池</button>
+            <button class="btn op" v-if="sheet.data.item.ghost" @click="poolAction('unghost')" :disabled="chBusy">取消幽灵</button>
+            <button class="btn op" v-else @click="poolAction('ghost')" :disabled="chBusy">设为幽灵</button>
+          </div>
+          <button class="btn block ghost" @click="closeSheet">返回号池列表</button>
+        </div>
+
       </section>
     </transition>
 
@@ -899,6 +1213,6 @@
 </div>
 <script src="/static/telegram-web-app.js"></script>
 <script src="/static/vue.global.prod.js"></script>
-<script src="/static/app.js?v=14"></script>
+<script src="/static/app.js?v=19"></script>
 </body>
 </html>

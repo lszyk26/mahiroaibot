@@ -108,6 +108,13 @@ CREATE TABLE IF NOT EXISTS invite_stat(
   level         INTEGER DEFAULT 0,
   updated_at    INTEGER
 );
+CREATE TABLE IF NOT EXISTS invite_jackpot(
+  uid    INTEGER NOT NULL,
+  tier   INTEGER NOT NULL,
+  amount INTEGER,
+  ts     INTEGER,
+  PRIMARY KEY(uid, tier)
+);
 CREATE TABLE IF NOT EXISTS cast_log(
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
   scope      TEXT,
@@ -140,6 +147,10 @@ CREATE TABLE IF NOT EXISTS channel_bonus(
   mode    TEXT,
   ts      INTEGER,
   revoked INTEGER DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS channel_skip(
+  uid     INTEGER PRIMARY KEY,
+  ts      INTEGER
 );
 CREATE TABLE IF NOT EXISTS modes(
   id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -494,6 +505,20 @@ class Store:
             return c.execute("SELECT COUNT(*) FROM channel_bonus WHERE channel=?",
                              (channel,)).fetchone()[0]
         return c.execute("SELECT COUNT(*) FROM channel_bonus").fetchone()[0]
+
+    # ---------- 频道门槛跳过（新用户可以选择不加入频道，直接跳过） ----------
+    def has_channel_skip(self, uid):
+        r = self.conn().execute("SELECT 1 FROM channel_skip WHERE uid=?",
+                                (int(uid),)).fetchone()
+        return bool(r)
+
+    def mark_channel_skip(self, uid):
+        """记一笔「这个用户点了跳过」，之后不再拿频道门槛拦他。幂等。"""
+        with self._lock:
+            self.conn().execute(
+                "INSERT OR IGNORE INTO channel_skip(uid,ts) VALUES(?,?)",
+                (int(uid), int(time.time())))
+        return True
 
     # ---------- 群发可达性 ----------
     def mark_cast_dead(self, uid, dead=1):
@@ -1456,6 +1481,49 @@ class Store:
         r = self.conn().execute(
             "SELECT COUNT(*) n FROM invite_rel WHERE fp=? AND bound_at>=?", (fp, int(since))).fetchone()
         return int(r["n"]) if r else 0
+
+    # ---------- 邀请（简化版：有效邀请 + 档位大奖）----------
+    def user_total_chats(self, uid):
+        """累计对话轮数（daily.used 求和，和「今日已对话 N 轮」同一口径）。"""
+        r = self.conn().execute(
+            "SELECT COALESCE(SUM(used),0) n FROM daily WHERE user_id=?", (int(uid),)).fetchone()
+        return int(r["n"]) if r else 0
+
+    def channel_joined(self, uid, channel):
+        """有没有加入频道（频道奖励记录没被退回）。"""
+        r = self.conn().execute(
+            "SELECT 1 FROM channel_bonus WHERE uid=? AND channel=? AND COALESCE(revoked,0)=0",
+            (int(uid), channel)).fetchone()
+        return bool(r)
+
+    def invite_pending(self, limit=200):
+        rows = self.conn().execute(
+            "SELECT * FROM invite_rel WHERE status='pending' ORDER BY bound_at LIMIT ?",
+            (int(limit),)).fetchall()
+        return [dict(x) for x in rows]
+
+    def invite_activate(self, invitee):
+        """pending → active，并发下只有一个调用能成功。"""
+        with self._lock:
+            cur = self.conn().execute(
+                "UPDATE invite_rel SET status='active' WHERE invitee=? AND status='pending'",
+                (int(invitee),))
+            return cur.rowcount == 1
+
+    def invite_invitee_paid(self, uid):
+        """被邀请人已经拿过的注册奖励（老规则发过 5 分的，只补差额）。"""
+        r = self.conn().execute(
+            "SELECT COALESCE(SUM(delta),0) n FROM credit_log "
+            "WHERE user_id=? AND reason='invite:signup_in'", (int(uid),)).fetchone()
+        return int(r["n"]) if r else 0
+
+    def invite_jackpot_claim(self, uid, tier, amount):
+        """档位大奖占位：每档只发一次，抢到返回 True。"""
+        with self._lock:
+            cur = self.conn().execute(
+                "INSERT OR IGNORE INTO invite_jackpot(uid,tier,amount,ts) VALUES(?,?,?,?)",
+                (int(uid), int(tier), int(amount), int(time.time())))
+            return cur.rowcount == 1
 
     # ---------- stats ----------
     def stats(self):

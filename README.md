@@ -210,6 +210,7 @@ Send `/start` to the admin bot in Telegram and tap the "open console" button.
 | `owner_ids` | Admin Telegram numeric IDs (owner commands / admin whitelist) |
 | `admin_bot.token` / `admin_bot.owner_ids` | Admin bot token and admin IDs |
 | `admin_web.url` | Public HTTPS URL of the web admin console |
+| `api_public` | Public base URL (e.g. `https://example.com/bot2/v1`): base for the OpenAI-compatible API, also used to derive the task center / image / user center Mini App links |
 | `channels` | Channel definitions: `api_base`, `api_key`, `models`, `billing` |
 | `default_channel` | Default channel key (default `wb`) |
 | `model_whitelist` / `default_model` | Available models / default model |

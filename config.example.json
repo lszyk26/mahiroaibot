@@ -55,7 +55,7 @@
   },
   "reload_token": "<RANDOM_RELOAD_TOKEN>",
   "tg_api_base": "https://api.telegram.org",
-  "api_public": "",
+  "api_public": "https://example.com/bot2/v1",
   "api_tools": false,
   "api_effort": "none",
   "credits": {
@@ -218,6 +218,38 @@
       "VIP9ZHE": {
         "percent": 10,
         "note": "VIP 9 折券"
+      }
+    }
+  },
+  "image_gen": {
+    "enabled": true,
+    "api_base": "https://api.example.com/v1",
+    "api_key": "<API_KEY>",
+    "model": "gpt-image-1",
+    "cost": 15,
+    "timeout": 600,
+    "min_days": 0,
+    "prices": {
+      "std": {
+        "1:1": 15,
+        "4:3": 13,
+        "3:4": 13,
+        "16:9": 11,
+        "9:16": 11
+      },
+      "hd": {
+        "1:1": 28,
+        "4:3": 24,
+        "3:4": 24,
+        "16:9": 20,
+        "9:16": 20
+      },
+      "4k": {
+        "1:1": 50,
+        "4:3": 42,
+        "3:4": 42,
+        "16:9": 34,
+        "9:16": 34
       }
     }
   }

@@ -1,0 +1,1048 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>任务中心</title>
+<script src="/mahiro/taskapp.js"></script>
+<script src="/mahiro/taskapp/vue.js"></script>
+<style>
+:root{--primary:#4DA3FF;--primary-dark:#2F7FD6;--primary-soft:#EAF4FF;--primary-line:#D5E8FF;
+--text:#1B2430;--text2:#7B8A9E;--hint:#A8B6C8;--divider:#E6EEF8;--surface:#F7FBFF;--danger:#E5484D}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",sans-serif;
+background:#fff;color:var(--text);padding:14px 14px calc(28px + env(safe-area-inset-bottom))}
+@keyframes fadeUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes bump{0%{transform:scale(1)}40%{transform:scale(1.25)}100%{transform:scale(1)}}
+@keyframes heroGlow{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
+@keyframes ripple{to{transform:scale(2.4);opacity:0}}
+
+.boot{padding:60px 0;text-align:center;color:var(--text2);font-size:14px;animation:fadeIn .3s ease}
+.spinner{width:26px;height:26px;margin:0 auto 10px;border:2.5px solid var(--primary-line);border-top-color:var(--primary);border-radius:50%;animation:spin .8s linear infinite}
+
+.hero{display:flex;align-items:center;gap:12px;padding:16px 18px;border-radius:20px;
+background:linear-gradient(120deg,#5FB0FF,#4DA3FF,#7CC0FF,#4DA3FF);background-size:300% 300%;color:#fff;
+box-shadow:0 8px 20px rgba(77,163,255,.3);
+animation:heroGlow 7s ease infinite,fadeUp .45s cubic-bezier(.2,.8,.25,1) backwards}
+.hero-l{flex:1;min-width:0}
+.hero-t{font-size:15px;font-weight:700}
+.hero-s{font-size:11px;opacity:.85;margin-top:2px}
+.hero-r{text-align:right}
+#credits{font-size:26px;font-weight:800;line-height:1.1;display:inline-block;transform-origin:50% 60%}
+#credits.bump{animation:bump .5s cubic-bezier(.2,.8,.25,1)}
+
+.tabs{position:relative;display:flex;margin:14px 0 4px;padding:4px;background:var(--surface);
+border:1px solid var(--divider);border-radius:14px;animation:fadeUp .45s .06s cubic-bezier(.2,.8,.25,1) backwards}
+.tab-ind{position:absolute;top:4px;bottom:4px;left:4px;border-radius:10px;background:#fff;
+border:1px solid var(--primary-line);box-shadow:0 2px 8px rgba(77,163,255,.18);
+transition:transform .3s cubic-bezier(.22,1,.36,1),width .3s cubic-bezier(.22,1,.36,1);z-index:0}
+.tab{position:relative;z-index:1;flex:1;padding:8px 0;text-align:center;font-size:13px;color:var(--text2);
+transition:color .2s,transform .15s;user-select:none}
+.tab.on{color:var(--primary-dark);font-weight:700}
+.tab:active{transform:scale(.95)}
+
+.list{display:block}
+.card{margin-top:12px;padding:14px 15px;border:1px solid var(--divider);border-radius:16px;background:#fff;
+transition:transform .18s ease,box-shadow .18s ease}
+.card:active{transform:scale(.985);box-shadow:0 6px 16px rgba(77,163,255,.12)}
+.card-enter-active{transition:opacity .32s cubic-bezier(.22,1,.36,1),transform .32s cubic-bezier(.22,1,.36,1);
+transition-delay:var(--d,0ms)}
+.card-enter-from{opacity:0;transform:translateY(14px)}
+.card-leave-active{transition:opacity .18s ease,transform .18s ease}
+.card-leave-to{opacity:0;transform:scale(.96)}
+.card-move{transition:transform .28s cubic-bezier(.22,1,.36,1)}
+
+.row{display:flex;align-items:flex-start;gap:8px}
+.title{flex:1;font-size:15px;font-weight:700;word-break:break-word}
+.chip{flex:none;padding:4px 9px;border-radius:20px;background:var(--primary-soft);border:1px solid var(--primary-line);
+color:var(--primary-dark);font-size:11px;font-weight:700}
+.desc{margin-top:6px;font-size:13px;color:var(--text2);white-space:pre-wrap;word-break:break-word}
+.meta{margin-top:6px;font-size:11px;color:var(--hint)}
+.foot{display:flex;align-items:center;gap:8px;margin-top:10px}
+.status{flex:1;font-size:12px;color:var(--text2)}
+.status.ok{color:var(--primary-dark)}
+.status.bad{color:var(--danger)}
+
+.btn{position:relative;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;
+border-radius:12px;padding:8px 16px;font-size:13px;font-weight:600;background:var(--primary);color:#fff;
+user-select:none;transition:transform .12s ease,opacity .15s,box-shadow .15s}
+.btn.ghost{background:#fff;color:var(--primary-dark);border:1px solid var(--primary-line)}
+.btn.danger{background:#fff;color:var(--danger);border:1px solid #f3c9ca}
+.btn.icon{width:28px;height:28px;padding:0;border-radius:50%;background:#f0f4f9;color:var(--text2);font-size:12px}
+.btn:active{transform:scale(.95)}
+.btn.is-off{opacity:.45;pointer-events:none}
+.btn.loading .lbl{opacity:0}
+.btn.loading::after{content:'';position:absolute;left:50%;top:50%;width:16px;height:16px;margin:-8px 0 0 -8px;
+border:2px solid rgba(255,255,255,.4);border-top-color:#fff;border-radius:50%;animation:spin .7s linear infinite}
+.btn.ghost.loading::after,.btn.danger.loading::after{border-color:rgba(77,163,255,.25);border-top-color:var(--primary)}
+.btn.icon.loading::after{border-color:rgba(127,140,158,.25);border-top-color:var(--text2)}
+.ripple{position:absolute;border-radius:50%;background:rgba(255,255,255,.45);transform:scale(0);
+animation:ripple .55s ease-out forwards;pointer-events:none}
+.btn.ghost .ripple,.btn.danger .ripple{background:rgba(77,163,255,.18)}
+.btn.icon .ripple{background:rgba(127,140,158,.2)}
+.btn.wide{width:100%;margin-top:14px;padding:12px 0;font-size:15px}
+
+.empty{padding:44px 0;text-align:center;color:var(--text2);font-size:13px;animation:fadeIn .3s ease}
+
+.sub{margin-top:10px;padding:12px;border-radius:14px;background:var(--surface);border:1px solid var(--divider)}
+.sub .t{font-size:13px;font-weight:700}
+.sub .c{font-size:13px;margin-top:4px;white-space:pre-wrap;word-break:break-word}
+.sub .m{font-size:11px;color:var(--text2);margin-top:3px}
+.sub .acts{display:flex;gap:8px;margin-top:8px}
+.sub .acts .btn{flex:1}
+
+.sheet{position:fixed;inset:0;background:rgba(15,25,40,.45);display:flex;align-items:flex-end;z-index:50}
+.sheet-box{width:100%;max-height:88vh;overflow-y:auto;background:#fff;border-radius:22px 22px 0 0;
+padding:14px 16px calc(18px + env(safe-area-inset-bottom))}
+.sheet-h{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.sheet-h .h{flex:1;font-size:17px;font-weight:800;word-break:break-word}
+.sheet-enter-active{transition:opacity .2s ease}
+.sheet-leave-active{transition:opacity .18s ease}
+.sheet-enter-from,.sheet-leave-to{opacity:0}
+.sheet-enter-active .sheet-box{transition:transform .32s cubic-bezier(.22,1,.36,1)}
+.sheet-leave-active .sheet-box{transition:transform .2s ease-in}
+.sheet-enter-from .sheet-box,.sheet-leave-to .sheet-box{transform:translateY(100%)}
+
+.field{margin-top:10px}
+.field-l{font-size:12px;color:var(--text2);margin-bottom:4px}
+.ce{width:100%;border:1px solid var(--divider);border-radius:12px;padding:10px 12px;font-size:14px;
+color:var(--text);background:#fff;outline:none;min-height:44px;line-height:1.45;
+word-break:break-word;white-space:pre-wrap;
+-webkit-user-select:text;user-select:text;
+transition:border-color .18s,box-shadow .18s}
+.ce:empty::before{content:attr(data-ph);color:var(--hint);pointer-events:none}
+.ce:focus{border-color:var(--primary);box-shadow:0 0 0 3px rgba(77,163,255,.14)}
+.ce.multi{min-height:88px}
+.myc{margin-top:2px;padding:10px 12px;border:1px solid var(--divider);border-radius:12px;font-size:14px;
+white-space:pre-wrap;word-break:break-word;color:var(--text)}
+.two{display:flex;gap:8px}
+.two .field{flex:1}
+.two .btn{flex:1}
+.link{display:flex;align-items:center;gap:8px;margin-top:8px;padding:10px 12px;border-radius:12px;
+background:var(--primary-soft);color:var(--primary-dark);font-size:12px;user-select:none;
+transition:transform .12s}
+.link:active{transform:scale(.98)}
+.link-u{flex:1;min-width:0;word-break:break-all}
+.link-go{flex:none;padding:3px 10px;border-radius:8px;background:#fff;border:1px solid var(--primary-line);
+font-weight:700;font-size:12px}
+
+.switch{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;padding:10px 12px;
+border:1px solid var(--divider);border-radius:12px;user-select:none}
+.switch .l{font-size:13px;font-weight:600}
+.switch .s{font-size:11px;color:var(--text2);margin-top:2px}
+.sw-track{flex:none;width:44px;height:26px;border-radius:20px;background:#DCE3ED;position:relative;transition:background .22s}
+.sw-knob{position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;
+box-shadow:0 1px 4px rgba(0,0,0,.2);transition:transform .24s cubic-bezier(.22,1,.36,1)}
+.switch.on .sw-track{background:var(--primary)}
+.switch.on .sw-knob{transform:translateX(18px)}
+
+.toast{position:fixed;left:50%;bottom:64px;transform:translate(-50%,12px);background:rgba(27,36,48,.92);color:#fff;
+padding:9px 16px;border-radius:12px;font-size:13px;z-index:99;opacity:0;
+transition:opacity .22s,transform .22s cubic-bezier(.22,1,.36,1);pointer-events:none;max-width:80vw}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+
+.stats{display:flex;gap:8px;margin-top:12px}
+.stat{flex:1;padding:10px 4px;border-radius:14px;border:1px solid var(--divider);background:var(--surface);text-align:center}
+.stat b{display:block;font-size:19px;font-weight:800;color:var(--primary-dark);line-height:1.2}
+.stat span{font-size:11px;color:var(--text2)}
+.filt{margin-top:10px}
+.tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.tag{padding:3px 8px;border-radius:8px;background:var(--surface);border:1px solid var(--divider);font-size:11px;color:var(--text2)}
+.tag.hi{background:var(--primary-soft);border-color:var(--primary-line);color:var(--primary-dark);font-weight:600}
+.qbar{height:4px;border-radius:4px;background:var(--divider);margin-top:8px;overflow:hidden}
+.qbar i{display:block;height:100%;border-radius:4px;background:var(--primary);transition:width .3s}
+.empty2{padding:32px 18px;text-align:center;animation:fadeIn .3s ease}
+.empty-ico{width:64px;height:64px;margin:0 auto 10px;border-radius:50%;background:var(--primary-soft);
+border:1px solid var(--primary-line);position:relative}
+.empty-ico::after{content:'';position:absolute;left:50%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;
+border-radius:50%;border:3px solid var(--primary);opacity:.5}
+.empty-t{font-size:15px;font-weight:700}
+.empty-s{font-size:12px;color:var(--text2);margin-top:4px}
+.pills{display:flex;flex-wrap:wrap;gap:6px}
+.pill{padding:7px 12px;border-radius:20px;border:1px solid var(--divider);background:#fff;
+font-size:12.5px;color:var(--text2);user-select:none;transition:background .18s,border-color .18s,color .18s,transform .12s}
+.pill.on{background:var(--primary-soft);border-color:var(--primary);color:var(--primary-dark);font-weight:700}
+.pill.sm{padding:5px 11px;font-size:11.5px}
+.pill:active{transform:scale(.95)}
+.mtiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.mtile{position:relative;aspect-ratio:1/1;border-radius:12px;overflow:hidden;border:1px solid var(--divider);
+background:var(--surface);display:flex;align-items:center;justify-content:center}
+.mtile img{width:100%;height:100%;object-fit:cover;display:block}
+.mtile .vph{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
+padding:4px;width:100%;height:100%;background:#1c2530;color:#fff}
+.mtile .play{font-size:20px;opacity:.9}
+.mtile .vname{font-size:10px;opacity:.75;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mtile.add{border:1.5px dashed var(--primary-line);background:var(--primary-soft);color:var(--primary-dark);
+flex-direction:column;font-size:12px;gap:2px;user-select:none;transition:transform .12s}
+.mtile.add:active{transform:scale(.95)}
+.mtile.add .plus{font-size:22px;line-height:1}
+.mtile .mdel{position:absolute;top:4px;right:4px;width:20px;height:20px;border-radius:50%;
+background:rgba(20,28,40,.72);color:#fff;font-size:10px;display:flex;align-items:center;justify-content:center}
+.mtile .upmask{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+background:rgba(10,16,24,.35);color:#fff;font-size:11px;font-weight:700}
+.reqhint{margin-top:8px;padding:8px 10px;border-radius:10px;background:var(--primary-soft);
+color:var(--primary-dark);font-size:12px;font-weight:600}
+.viewer{position:fixed;inset:0;z-index:80;background:rgba(8,12,18,.94);display:flex;align-items:center;
+justify-content:center;padding:12px}
+.viewer img{max-width:100%;max-height:100%;border-radius:10px}
+.viewer-enter-active,.viewer-leave-active{transition:opacity .2s}
+.viewer-enter-from,.viewer-leave-to{opacity:0}
+
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+(function(){
+var tg = window.Telegram && window.Telegram.WebApp;
+var S = Vue.reactive({
+  ready: false, boot: '加载中…', bootSpin: true,
+  credits: 0, isAdmin: false, tasks: [], subs: [], tab: 'tasks', filter: 'all',
+  sheetOpen: false, sheetTask: null, delTask: null,
+  viewer: '',
+  toast: '', toastOn: false
+});
+var TOKEN = '';
+
+function haptic(kind, style){
+  try {
+    if (!tg || !tg.HapticFeedback) return;
+    if (kind === 'notify') tg.HapticFeedback.notificationOccurred(style || 'success');
+    else if (kind === 'select') tg.HapticFeedback.selectionChanged();
+    else tg.HapticFeedback.impactOccurred(style || 'light');
+  } catch(e){}
+}
+
+var toastTimer = null;
+function toast(msg){
+  S.toast = msg || ''; S.toastOn = true;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function(){ S.toastOn = false; }, 1800);
+}
+
+function api(path, opt){
+  opt = opt || {};
+  var h = {'Content-Type': 'application/json'};
+  if (TOKEN) h['X-Mahiro-Token'] = TOKEN;
+  return fetch(path, {method: opt.method || 'GET', headers: h,
+    body: opt.body ? JSON.stringify(opt.body) : undefined})
+    .then(function(r){
+      return r.json().catch(function(){ return {}; }).then(function(j){
+        if (!r.ok) throw new Error(j.error || ('请求失败 (' + r.status + ')'));
+        return j;
+      });
+    });
+}
+
+function load(){
+  return api('/mahiro/v1/tasks').then(function(r){
+    S.credits = r.credits || 0;
+    S.isAdmin = !!r.is_admin;
+    S.tasks = r.tasks || [];
+    if (!S.isAdmin) { if (S.tab !== 'tasks') S.tab = 'tasks'; return; }
+    return api('/mahiro/v1/tasks/admin/subs?status=pending').then(function(sr){
+      S.subs = sr.subs || [];
+    }).catch(function(){ S.subs = []; });
+  });
+}
+
+function closeSheet(){ S.sheetOpen = false; }
+
+var pressDir = {
+  mounted: function(el){
+    el.__press = function(e){
+      if (el.classList.contains('is-off')) return;
+      haptic('light');
+      try {
+        var r = el.getBoundingClientRect();
+        var d = Math.max(r.width, r.height);
+        var sp = document.createElement('span');
+        sp.className = 'ripple';
+        sp.style.width = sp.style.height = d + 'px';
+        sp.style.left = (e.clientX - r.left - d / 2) + 'px';
+        sp.style.top = (e.clientY - r.top - d / 2) + 'px';
+        el.appendChild(sp);
+        setTimeout(function(){ if (sp.parentNode) sp.parentNode.removeChild(sp); }, 560);
+      } catch(err){}
+    };
+    el.addEventListener('pointerdown', el.__press);
+  },
+  unmounted: function(el){ if (el.__press) el.removeEventListener('pointerdown', el.__press); }
+};
+
+var MButton = {
+  props: { kind: { type: String, default: 'pri' }, loading: Boolean, disabled: Boolean },
+  emits: ['tap'],
+  template: '<div class="btn" :class="[kind, {loading: loading, \'is-off\': disabled || loading}]" role="button" v-press @click="onClick"><span class="lbl"><slot></slot></span></div>',
+  methods: {
+    onClick: function(e){
+      e.stopPropagation();
+      if (this.disabled || this.loading) return;
+      this.$emit('tap', e);
+    }
+  }
+};
+
+var MField = {
+  props: { modelValue: { type: String, default: '' }, label: String, placeholder: String,
+           multiline: Boolean, numeric: Boolean },
+  emits: ['update:modelValue'],
+  template: '<div class="field">' +
+    '<div class="field-l" v-if="label">{{ label }}</div>' +
+    '<div ref="ce" class="ce" :class="{multi: multiline}" :data-ph="placeholder || \'\'" contenteditable="true" ' +
+    'spellcheck="false" :inputmode="numeric ? \'numeric\' : \'text\'" ' +
+    '@input="onInput" @paste="onPaste" @keydown="onKey"></div>' +
+    '</div>',
+  mounted: function(){ this.$refs.ce.innerText = this.modelValue || ''; },
+  watch: {
+    modelValue: function(v){
+      var el = this.$refs.ce;
+      if (!el) return;
+      if (this.plain(el.innerText) !== (v || '')) el.innerText = v || '';
+    }
+  },
+  methods: {
+    plain: function(s){
+      return String(s == null ? '' : s).replace(/\u200b/g, '').replace(/\u00a0/g, ' ');
+    },
+    onInput: function(e){
+      var el = e.target;
+      var t = this.plain(el.innerText);
+      if (this.numeric) t = t.replace(/[^\d]/g, '');
+      if (!this.multiline) t = t.replace(/\n+/g, ' ');
+      if (!t.trim()) t = '';
+      if (t === '') el.innerHTML = '';
+      this.$emit('update:modelValue', t);
+    },
+    onPaste: function(e){
+      e.preventDefault();
+      var t = (e.clipboardData || window.clipboardData).getData('text') || '';
+      if (this.numeric) t = t.replace(/[^\d]/g, '');
+      if (!this.multiline) t = t.replace(/\s+/g, ' ');
+      try { document.execCommand('insertText', false, t); } catch(err){}
+    },
+    onKey: function(e){
+      if (!this.multiline && e.key === 'Enter') { e.preventDefault(); e.target.blur(); }
+    }
+  }
+};
+
+var MSwitch = {
+  props: ['modelValue', 'title', 'sub'],
+  emits: ['update:modelValue'],
+  template: '<div class="switch" :class="{on: modelValue}" role="switch" :aria-checked="modelValue" @click="toggle">' +
+    '<div><div class="l">{{ title }}</div><div class="s">{{ sub }}</div></div>' +
+    '<div class="sw-track"><div class="sw-knob"></div></div>' +
+    '</div>',
+  methods: {
+    toggle: function(){ haptic('light'); this.$emit('update:modelValue', !this.modelValue); }
+  }
+};
+
+var MTabs = {
+  props: ['tabs', 'value'],
+  emits: ['change'],
+  template: '<nav class="tabs">' +
+    '<div class="tab-ind" :style="{width: (\'calc((100% - 8px) / \' + tabs.length + \')\'), transform: \'translateX(\' + (idx * 100) + \'%)\'}"></div>' +
+    '<div class="tab" v-for="t in tabs" :key="t.key" :class="{on: t.key === value}" @click="pick(t)">{{ t.label }}</div>' +
+    '</nav>',
+  computed: {
+    idx: function(){
+      for (var i = 0; i < this.tabs.length; i++) if (this.tabs[i].key === this.value) return i;
+      return 0;
+    }
+  },
+  methods: {
+    pick: function(t){ haptic('select'); this.$emit('change', t.key); }
+  }
+};
+
+var MSheet = {
+  props: ['open'],
+  emits: ['close'],
+  template: '<teleport to="body">' +
+    '<transition name="sheet">' +
+    '<div class="sheet" v-if="open" @click.self="$emit(\'close\')">' +
+    '<div class="sheet-box"><slot></slot></div>' +
+    '</div>' +
+    '</transition>' +
+    '</teleport>'
+};
+
+var MHero = {
+  props: ['credits'],
+  template: '<section class="hero">' +
+    '<div class="hero-l">' +
+    '<div class="hero-t">完成任务赚积分</div>' +
+    '<div class="hero-s">提交后管理员 / 服务器审核，通过即到账</div>' +
+    '</div>' +
+    '<div class="hero-r"><div id="credits">{{ shown }}</div><div class="hero-s">我的积分</div></div>' +
+    '</section>',
+  data: function(){ return { shown: 0 }; },
+  watch: {
+    credits: function(v, old){
+      this.tween(old || 0, v || 0);
+      if ((v || 0) > (old || 0)) this.doBump();
+    }
+  },
+  mounted: function(){ this.tween(0, this.credits || 0); },
+  methods: {
+    tween: function(from, to){
+      var self = this;
+      if (from === to) { this.shown = to; return; }
+      var t0 = performance.now(), dur = 520;
+      function step(now){
+        var p = Math.min(1, (now - t0) / dur);
+        var e = 1 - Math.pow(1 - p, 3);
+        self.shown = Math.round(from + (to - from) * e);
+        if (p < 1) requestAnimationFrame(step);
+      }
+      requestAnimationFrame(step);
+    },
+    doBump: function(){
+      var el = this.$el.querySelector('#credits');
+      if (!el) return;
+      el.classList.remove('bump');
+      void el.offsetWidth;
+      el.classList.add('bump');
+    }
+  }
+};
+
+var TPL_APP = `
+<div>
+  <template v-if="S.ready">
+    <m-hero :credits="S.credits"></m-hero>
+    <m-tabs :tabs="tabs" :value="S.tab" @change="setTab"></m-tabs>
+
+    <section v-if="S.tab === 'tasks'">
+      <div class="stats">
+        <div class="stat"><b>{{ stats.todo }}</b><span>可做任务</span></div>
+        <div class="stat"><b>{{ stats.pending }}</b><span>待审核</span></div>
+        <div class="stat"><b>{{ stats.done }}</b><span>已完成</span></div>
+      </div>
+
+      <div class="pills filt">
+        <div class="pill sm" v-for="f in filters" :key="f.k" :class="{on: S.filter === f.k}" role="button" @click="setFilter(f.k)">{{ f.t }} {{ f.n }}</div>
+      </div>
+
+      <transition-group v-if="shownTasks.length" name="card" tag="div" class="list">
+        <div class="card" v-for="(t,i) in shownTasks" :key="t.id" :style="{'--d': Math.min(i*45,320) + 'ms'}" @click="tapCard(t)">
+          <div class="row">
+            <div class="title">{{ t.title }}</div>
+            <div class="chip">+{{ t.reward || 0 }} 积分</div>
+          </div>
+          <div class="desc" v-if="t.desc">{{ t.desc }}</div>
+          <div class="tags">
+            <span class="tag">{{ kindText(t) }}</span>
+            <span class="tag hi" v-if="t.text_req">需文字</span>
+            <span class="tag hi" v-if="t.media_req">{{ mediaTag(t.media_req) }}</span>
+            <span class="tag">{{ quotaText(t) }}</span>
+            <span class="tag" v-if="t.media && t.media.length">附件 {{ t.media.length }}</span>
+          </div>
+          <div class="qbar" v-if="Number(t.quota || 0) > 0"><i :style="{width: quotaPct(t) + '%'}"></i></div>
+          <div class="foot">
+            <span class="status" :class="stCls(t)">{{ stText(t) }}</span>
+            <span v-if="t.status !== 'open'" class="status">已结束</span>
+            <span v-else-if="t.my_status === 'approved'" class="status ok">✓ 已完成</span>
+            <m-btn v-else-if="t.my_status === 'pending'" kind="ghost" @tap="openTask(t)">查看</m-btn>
+            <m-btn v-else @tap="openTask(t)">{{ t.my_status === 'rejected' ? '重新提交' : '去完成' }}</m-btn>
+            <m-btn v-if="S.isAdmin" kind="danger" @tap="askDelete(t)">删除</m-btn>
+          </div>
+        </div>
+      </transition-group>
+
+      <div v-else class="empty2">
+        <div class="empty-ico"></div>
+        <div class="empty-t">{{ S.filter === 'all' ? '还没有任务' : '没有符合条件的任务' }}</div>
+        <div class="empty-s">{{ S.filter === 'all' ? '管理员发布任务后，会出现在这里' : '换个筛选看看' }}</div>
+        <m-btn v-if="S.isAdmin && S.filter === 'all'" class="wide" @tap="setTab('new')">去发布任务</m-btn>
+      </div>
+    </section>
+
+    <section v-else-if="S.tab === 'review'">
+      <transition-group v-if="S.subs.length" name="card" tag="div" class="list">
+        <div class="sub" v-for="(s,i) in S.subs" :key="s.id" :style="{'--d': Math.min(i*45,320) + 'ms'}">
+          <div class="t">#{{ s.id }} · {{ s.task_title || '' }}</div>
+          <div class="m">UID {{ s.user_id }}</div>
+          <div class="c">{{ s.content }}</div>
+          <div class="m" v-if="s.proof">凭证: {{ s.proof }}</div>
+          <div class="m" v-if="s.task_media_req || s.task_text_req">提交要求：{{ subReq(s) }}</div>
+          <div class="mtiles" v-if="s.media && s.media.length" style="margin-top:8px">
+            <div class="mtile" v-for="(m,mi) in s.media" :key="mi" @click="openMedia(m)">
+              <img v-if="m.kind === 'image'" :src="m.url" alt="">
+              <div v-else class="vph"><span class="play">▶</span><span class="vname">{{ m.name }}</span></div>
+            </div>
+          </div>
+          <div class="acts">
+            <m-btn :loading="!!rvBusy[s.id]" @tap="doReview(s.id, 'approve')">通过</m-btn>
+            <m-btn kind="danger" :loading="!!rvBusy[s.id]" @tap="doReview(s.id, 'reject')">驳回</m-btn>
+          </div>
+        </div>
+      </transition-group>
+      <div v-else class="empty">没有待审核的提交</div>
+    </section>
+
+    <section v-else-if="S.tab === 'new'">
+      <div class="form">
+        <m-field label="标题" v-model="pub.title" placeholder="任务标题"></m-field>
+        <m-field label="任务说明" v-model="pub.desc" placeholder="用户要做什么" :multiline="true"></m-field>
+        <div class="field">
+          <div class="field-l">任务配图 / 视频（可选，用户提交前可看）</div>
+          <div class="mtiles">
+            <div class="mtile" v-for="(m,i) in pub.media" :key="m.id" @click="tapMedia(m)">
+              <img v-if="m.kind === 'image'" :src="m.preview || m.url" alt="">
+              <div v-else class="vph"><span class="play">▶</span><span class="vname">{{ m.name }}</span></div>
+              <div class="upmask" v-if="m.uploading">{{ m.progress || 0 }}%</div>
+              <div class="mdel" v-if="!m.uploading" @click.stop="removeMedia(i, 'pub')">✕</div>
+            </div>
+            <div class="mtile add" v-if="pub.media.length < 9" role="button" @click="pickMedia('image', 'pub')">
+              <span class="plus">＋</span><span>图片</span>
+            </div>
+            <div class="mtile add" v-if="pub.media.length < 9" role="button" @click="pickMedia('video', 'pub')">
+              <span class="plus">＋</span><span>视频</span>
+            </div>
+          </div>
+        </div>
+        <div class="two">
+          <m-field label="奖励积分" v-model="pub.reward" placeholder="10" :numeric="true"></m-field>
+          <m-field label="名额（0=不限）" v-model="pub.quota" placeholder="0" :numeric="true"></m-field>
+        </div>
+        <m-field label="任务链接（可选）" v-model="pub.link" placeholder="https://..."></m-field>
+        <div class="field">
+          <div class="field-l">提交要求（提交时需填写 / 上传，可多选）</div>
+          <div class="pills">
+            <div class="pill" :class="{on: !pub.textReq && pub.mediaReq === ''}" role="button" @click="pickReq('')">不需要</div>
+            <div class="pill" :class="{on: pub.textReq}" role="button" @click="toggleTextReq">文字</div>
+            <div class="pill" :class="{on: pub.mediaReq === 'image' || pub.mediaReq === 'both' || pub.mediaReq === 'either'}" role="button" @click="pickReq('image')">截图</div>
+            <div class="pill" :class="{on: pub.mediaReq === 'video' || pub.mediaReq === 'both' || pub.mediaReq === 'either'}" role="button" @click="pickReq('video')">视频</div>
+          </div>
+          <div class="pills" v-if="pub.mediaReq === 'both' || pub.mediaReq === 'either'" style="margin-top:6px">
+            <div class="pill sm" :class="{on: pub.mediaReq === 'both'}" role="button" @click="pickReq('both')">两个都要</div>
+            <div class="pill sm" :class="{on: pub.mediaReq === 'either'}" role="button" @click="pickReq('either')">任选其一</div>
+          </div>
+        </div>
+        <m-field v-if="pub.textReq" label="文字填写说明（用户能看到）" v-model="pub.textHint" placeholder="例如：请填写你的账号 ID 和昵称"></m-field>
+        <m-switch v-model="pub.auto" title="服务器自动审查" :sub="pub.auto ? '答案匹配即通过，自动发积分' : '提交后由管理员审核'"></m-switch>
+        <m-field v-if="pub.auto" label="标准答案（提交内容包含它即通过）" v-model="pub.answer" placeholder="标准答案"></m-field>
+        <m-btn class="wide" :loading="busy.publish" @tap="doPublish">发布任务</m-btn>
+      </div>
+    </section>
+  </template>
+
+  <div v-else class="boot">
+    <div class="spinner" v-if="S.bootSpin"></div>
+    <div>{{ S.boot }}</div>
+  </div>
+
+  <m-sheet :open="S.sheetOpen" @close="closeSheet">
+    <template v-if="S.sheetTask">
+      <div class="sheet-h">
+        <div class="h">{{ S.sheetTask.title }}</div>
+        <m-btn kind="icon" @tap="closeSheet">✕</m-btn>
+      </div>
+      <div class="meta">+{{ S.sheetTask.reward || 0 }} 积分 · {{ S.sheetTask.check_type === 'auto' ? '服务器自动审查' : '管理员审查' }}</div>
+      <div class="desc" v-if="S.sheetTask.desc" style="margin-top:8px">{{ S.sheetTask.desc }}</div>
+      <div class="link" v-if="S.sheetTask.link" role="button" @click="openLink(S.sheetTask.link)">
+        <span class="link-u">{{ S.sheetTask.link }}</span><span class="link-go">打开</span>
+      </div>
+      <div class="mtiles" v-if="S.sheetTask.media && S.sheetTask.media.length" style="margin-top:8px">
+        <div class="mtile" v-for="(m,mi) in S.sheetTask.media" :key="mi" @click="openMedia(m)">
+          <img v-if="m.kind === 'image'" :src="m.url" alt="">
+          <div v-else class="vph"><span class="play">▶</span><span class="vname">{{ m.name }}</span></div>
+        </div>
+      </div>
+      <div class="reqhint" v-if="S.sheetTask.media_req || S.sheetTask.text_req">提交要求：{{ reqSummary(S.sheetTask) }}</div>
+
+      <template v-if="S.sheetTask.my_status === 'pending'">
+        <div class="field">
+          <div class="field-l">我的提交</div>
+          <div class="myc">{{ S.sheetTask.my_content || '' }}</div>
+        </div>
+        <div class="mtiles" v-if="S.sheetTask.my_media && S.sheetTask.my_media.length" style="margin-top:8px">
+          <div class="mtile" v-for="(m,mi) in S.sheetTask.my_media" :key="mi" @click="openMedia(m)">
+            <img v-if="m.kind === 'image'" :src="m.url" alt="">
+            <div v-else class="vph"><span class="play">▶</span><span class="vname">{{ m.name }}</span></div>
+          </div>
+        </div>
+        <m-btn class="wide" :disabled="true">等待审核中</m-btn>
+      </template>
+      <template v-else>
+        <m-field :label="S.sheetTask.check_type === 'auto' ? '答案' : (S.sheetTask.text_req ? '提交内容（必填）' : '提交内容')" v-model="form.content"
+                 :multiline="true"
+                 :placeholder="S.sheetTask.check_type === 'auto' ? '填写任务要求的答案' : (S.sheetTask.text_hint || (S.sheetTask.text_req ? '填写任务要求的文字内容' : (S.sheetTask.media_req ? '补充说明（可选）' : '写清楚你做了什么')))"></m-field>
+        <div class="field">
+          <div class="field-l">{{ mediaLabel(S.sheetTask.media_req) }}（{{ form.media.length }}/9）</div>
+          <div class="mtiles">
+            <div class="mtile" v-for="(m,i) in form.media" :key="m.id" @click="tapMedia(m)">
+              <img v-if="m.kind === 'image'" :src="m.preview || m.url" alt="">
+              <div v-else class="vph"><span class="play">▶</span><span class="vname">{{ m.name }}</span></div>
+              <div class="upmask" v-if="m.uploading">{{ m.progress || 0 }}%</div>
+              <div class="mdel" v-if="!m.uploading" @click.stop="removeMedia(i)">✕</div>
+            </div>
+            <div class="mtile add" v-if="allowImg && form.media.length < 9" role="button" @click="pickMedia('image')">
+              <span class="plus">＋</span><span>截图</span>
+            </div>
+            <div class="mtile add" v-if="allowVid && form.media.length < 9" role="button" @click="pickMedia('video')">
+              <span class="plus">＋</span><span>视频</span>
+            </div>
+          </div>
+        </div>
+        <m-btn class="wide" :loading="busy.submit" @tap="doSubmit">提交任务</m-btn>
+      </template>
+    </template>
+  </m-sheet>
+
+  <m-sheet :open="!!S.delTask" @close="S.delTask = null">
+    <template v-if="S.delTask">
+      <div class="sheet-h">
+        <div class="h">删除任务？</div>
+        <m-btn kind="icon" @tap="S.delTask = null">✕</m-btn>
+      </div>
+      <div class="desc">「{{ S.delTask.title }}」删除后用户端看不到这个任务，提交记录保留。</div>
+      <div class="two" style="margin-top:14px">
+        <m-btn kind="ghost" @tap="S.delTask = null">取消</m-btn>
+        <m-btn kind="danger" :loading="busy.del" @tap="doDelete">确认删除</m-btn>
+      </div>
+    </template>
+  </m-sheet>
+
+  <teleport to="body">
+    <transition name="viewer">
+      <div class="viewer" v-if="S.viewer" @click="S.viewer = ''"><img :src="S.viewer" alt=""></div>
+    </transition>
+  </teleport>
+
+  <div class="toast" :class="{on: S.toastOn}">{{ S.toast }}</div>
+</div>`;
+
+var App = {
+  template: TPL_APP,
+  data: function(){
+    return {
+      S: S,
+      form: { content: '', proof: '', media: [] },
+      pub: { title: '', desc: '', reward: '10', quota: '0', link: '', auto: false, answer: '', mediaReq: '', textReq: false, textHint: '', media: [] },
+      busy: { submit: false, publish: false, del: false },
+      rvBusy: {}
+    };
+  },
+  computed: {
+    tabs: function(){
+      var arr = [{ key: 'tasks', label: '任务' }];
+      if (this.S.isAdmin) {
+        arr.push({ key: 'review', label: '待审核' + (this.S.subs.length ? ' ' + this.S.subs.length : '') });
+        arr.push({ key: 'new', label: '发布' });
+      }
+      return arr;
+    },
+    allowImg: function(){
+      var r = (this.S.sheetTask && this.S.sheetTask.media_req) || '';
+      return r !== 'video';
+    },
+    allowVid: function(){
+      var r = (this.S.sheetTask && this.S.sheetTask.media_req) || '';
+      return r !== 'image';
+    },
+    stats: function(){
+      var done = 0, pending = 0, todo = 0;
+      (this.S.tasks || []).forEach(function(t){
+        if (t.my_status === 'approved') done++;
+        else if (t.my_status === 'pending') pending++;
+        else if (t.status === 'open') todo++;
+      });
+      return { todo: todo, pending: pending, done: done };
+    },
+    filters: function(){
+      var s = this.stats;
+      return [
+        { k: 'all', t: '全部', n: (this.S.tasks || []).length },
+        { k: 'todo', t: '可做', n: s.todo },
+        { k: 'pending', t: '待审核', n: s.pending },
+        { k: 'done', t: '已完成', n: s.done }
+      ];
+    },
+    shownTasks: function(){
+      var f = this.S.filter || 'all';
+      var ts = this.S.tasks || [];
+      if (f === 'todo') return ts.filter(function(t){ return t.status === 'open' && t.my_status !== 'approved' && t.my_status !== 'pending'; });
+      if (f === 'pending') return ts.filter(function(t){ return t.my_status === 'pending'; });
+      if (f === 'done') return ts.filter(function(t){ return t.my_status === 'approved'; });
+      return ts;
+    }
+  },
+  watch: {
+    'S.sheetOpen': function(v){
+      try { if (tg && tg.BackButton) { if (v || this.S.delTask) tg.BackButton.show(); else tg.BackButton.hide(); } } catch(e){}
+    },
+    'S.delTask': function(v){
+      try { if (tg && tg.BackButton) { if (v || this.S.sheetOpen) tg.BackButton.show(); else tg.BackButton.hide(); } } catch(e){}
+    }
+  },
+  methods: {
+    setTab: function(k){
+      if (k === 'new' && this.S.tab !== 'new') this.resetPub();
+      this.S.tab = k;
+    },
+    kindText: function(t){ return t.check_type === 'auto' ? '服务器审查' : '管理员审查'; },
+    quotaText: function(t){
+      var q = Number(t.quota || 0);
+      return q > 0 ? ('名额 ' + (t.done_count || 0) + '/' + q) : ('已完成 ' + (t.done_count || 0));
+    },
+    reqText: function(r){
+      return ({image: '需截图', video: '需视频', either: '需截图或视频', both: '需截图+视频'})[r] || '';
+    },
+    reqHint: function(r){
+      return ({image: '需要提交截图', video: '需要提交视频', either: '截图或视频 任选其一', both: '截图和视频都要提交'})[r] || '';
+    },
+    reqSummary: function(t){
+      var p = [];
+      if (t && t.text_req) p.push(t.text_hint ? ('填写「' + t.text_hint + '」') : '填写文字');
+      if (t && t.media_req) p.push(this.reqHint(t.media_req));
+      return p.join('，');
+    },
+    subReq: function(s){
+      var p = [];
+      if (s && s.task_text_req) p.push(s.task_text_hint ? ('填写「' + s.task_text_hint + '」') : '需文字');
+      if (s && s.task_media_req) p.push(this.reqText(s.task_media_req));
+      return p.join(' · ');
+    },
+    mediaLabel: function(r){
+      if (!r) return '上传截图 / 视频（可选）';
+      return ({image: '上传截图', video: '上传视频', either: '上传截图或视频', both: '上传截图和视频'})[r] || '上传凭证';
+    },
+    mediaTag: function(r){
+      return ({image: '需截图', video: '需视频', either: '需截图或视频', both: '需截图+视频'})[r] || '';
+    },
+    setFilter: function(k){
+      haptic('select');
+      this.S.filter = k;
+    },
+    quotaPct: function(t){
+      var q = Number(t.quota || 0) || 0;
+      if (q <= 0) return 0;
+      return Math.min(100, Math.round(Number(t.done_count || 0) * 100 / q));
+    },
+    toggleTextReq: function(){
+      haptic('select');
+      this.pub.textReq = !this.pub.textReq;
+    },
+    pickReq: function(v){
+      haptic('select');
+      var cur = this.pub.mediaReq || '';
+      if (v === '') { this.pub.mediaReq = ''; this.pub.textReq = false; return; }
+      if (v === 'both' || v === 'either') { this.pub.mediaReq = v; return; }
+      var hasImg = cur === 'image' || cur === 'both' || cur === 'either';
+      var hasVid = cur === 'video' || cur === 'both' || cur === 'either';
+      if (v === 'image') hasImg = !hasImg; else hasVid = !hasVid;
+      if (hasImg && hasVid) this.pub.mediaReq = (cur === 'either') ? 'either' : 'both';
+      else if (hasImg) this.pub.mediaReq = 'image';
+      else if (hasVid) this.pub.mediaReq = 'video';
+      else this.pub.mediaReq = '';
+    },
+    mediaList: function(tgt){
+      return tgt === 'pub' ? this.pub.media : this.form.media;
+    },
+    pickMedia: function(kind, tgt){
+      tgt = tgt || 'form';
+      var self = this;
+      if (this.mediaList(tgt).length >= 9) { toast('最多 9 个文件'); return; }
+      var inp = document.createElement('input');
+      inp.type = 'file';
+      inp.accept = kind === 'video' ? 'video/*' : 'image/*';
+      inp.multiple = true;
+      inp.style.position = 'fixed';
+      inp.style.left = '-9999px';
+      document.body.appendChild(inp);
+      inp.onchange = function(){
+        var files = Array.prototype.slice.call(inp.files || []);
+        try { document.body.removeChild(inp); } catch(e){}
+        self.addFiles(files, kind, tgt);
+      };
+      inp.click();
+    },
+    addFiles: function(files, kind, tgt){
+      tgt = tgt || 'form';
+      var self = this;
+      files.forEach(function(f){
+        var arr = self.mediaList(tgt);
+        if (arr.length >= 9) { toast('最多 9 个文件'); return; }
+        if (kind === 'video' && f.size > 50 * 1024 * 1024) { toast('视频不能超过 50MB'); return; }
+        if (kind !== 'video' && f.size > 10 * 1024 * 1024) { toast('图片不能超过 10MB'); return; }
+        var item = { id: 'm' + Date.now() + Math.random().toString(36).slice(2, 6), kind: kind,
+          name: f.name || (kind === 'video' ? 'video' : 'image'), size: f.size, url: '',
+          uploading: true, progress: 0, preview: URL.createObjectURL(f) };
+        arr.push(item);
+        self.uploadFile(f, arr[arr.length - 1], tgt);
+      });
+    },
+    uploadFile: function(file, item, tgt){
+      tgt = tgt || 'form';
+      var self = this;
+      var fd = new FormData();
+      fd.append('file', file, file.name || ('file.' + (item.kind === 'video' ? 'mp4' : 'jpg')));
+      var xhr = new XMLHttpRequest();
+      xhr.open('POST', '/mahiro/v1/tasks/upload');
+      if (TOKEN) xhr.setRequestHeader('X-Mahiro-Token', TOKEN);
+      xhr.upload.onprogress = function(e){
+        if (e.lengthComputable) item.progress = Math.min(99, Math.round(e.loaded * 100 / e.total));
+      };
+      var fail = function(msg){
+        haptic('notify', 'error');
+        toast(msg);
+        var arr = self.mediaList(tgt);
+        for (var i = 0; i < arr.length; i++) if (arr[i].id === item.id) { arr.splice(i, 1); break; }
+      };
+      xhr.onload = function(){
+        var j = {};
+        try { j = JSON.parse(xhr.responseText || '{}'); } catch(e){}
+        if (xhr.status >= 200 && xhr.status < 300 && j.ok && j.media) {
+          item.url = j.media.url;
+          item.kind = j.media.kind || item.kind;
+          item.size = j.media.size || item.size;
+          item.uploading = false;
+          item.progress = 100;
+        } else {
+          fail(j.error || ('上传失败 (' + xhr.status + ')'));
+        }
+      };
+      xhr.onerror = function(){ fail('网络错误，上传失败'); };
+      xhr.send(fd);
+    },
+    removeMedia: function(i, tgt){
+      var arr = this.mediaList(tgt);
+      var m = arr[i];
+      if (m && m.preview) { try { URL.revokeObjectURL(m.preview); } catch(e){} }
+      arr.splice(i, 1);
+      haptic('light');
+    },
+    tapMedia: function(m){
+      if (m.uploading) return;
+      this.openMedia(m);
+    },
+    openLink: function(u){
+      u = String(u || '').trim();
+      if (!u) return;
+      if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
+      haptic('light');
+      try {
+        if (/^https?:\/\/(t\.me|telegram\.me)\//i.test(u) && tg && tg.openTelegramLink) tg.openTelegramLink(u);
+        else if (tg && tg.openLink) tg.openLink(u);
+        else window.open(u, '_blank');
+      } catch(e){ try { window.open(u, '_blank'); } catch(e2){} }
+    },
+    openMedia: function(m){
+      if (!m || !m.url) return;
+      if (m.kind === 'image') { S.viewer = m.url; return; }
+      var u = m.url.indexOf('http') === 0 ? m.url : (location.origin + m.url);
+      try { if (tg && tg.openLink) tg.openLink(u); else window.open(u, '_blank'); }
+      catch(e){ try { window.open(u, '_blank'); } catch(e2){} }
+    },
+    stText: function(t){
+      if (t.my_status === 'pending') return '已提交，等待审核';
+      if (t.my_status === 'rejected') return '未通过：' + (t.my_note || '可重新提交');
+      return '';
+    },
+    stCls: function(t){
+      if (t.my_status === 'approved') return 'ok';
+      if (t.my_status === 'rejected') return 'bad';
+      return '';
+    },
+    tapCard: function(t){
+      if (t.status !== 'open' || t.my_status === 'approved') return;
+      this.openTask(t);
+    },
+    askDelete: function(t){
+      haptic('select');
+      S.delTask = t;
+    },
+    doDelete: function(){
+      if (this.busy.del || !S.delTask) return;
+      var self = this;
+      var id = S.delTask.id;
+      this.busy.del = true;
+      api('/mahiro/v1/tasks/admin/delete', { method: 'POST', body: { id: id } })
+        .then(function(r){
+          haptic('notify', 'success');
+          self.busy.del = false;
+          S.delTask = null;
+          if (S.sheetTask && S.sheetTask.id === id) closeSheet();
+          toast(r.message || '已删除');
+          return load();
+        })
+        .catch(function(e){
+          haptic('notify', 'error');
+          self.busy.del = false;
+          toast(e.message);
+        });
+    },
+    openTask: function(t){
+      this.clearMedia();
+      this.form.content = t.my_content || '';
+      this.form.proof = '';
+      if (t.my_status === 'rejected' && t.my_media && t.my_media.length) {
+        this.form.media = t.my_media.map(function(m){
+          return { id: 'm' + Math.random().toString(36).slice(2, 9), kind: m.kind, name: m.name,
+                   size: m.size, url: m.url, uploading: false, progress: 100, preview: '' };
+        });
+      }
+      this.S.sheetTask = t;
+      this.S.sheetOpen = true;
+    },
+    closeSheet: closeSheet,
+    doSubmit: function(){
+      if (this.busy.submit) return;
+      var t = this.S.sheetTask;
+      if (!t) return;
+      var content = (this.form.content || '').trim();
+      var all = this.form.media || [];
+      if (all.some(function(m){ return m.uploading; })) { toast('文件还在上传，稍等一下'); return; }
+      var media = all.filter(function(m){ return m.url; }).map(function(m){
+        return { url: m.url, kind: m.kind, name: m.name, size: m.size };
+      });
+      var need = t.media_req || '';
+      var ni = 0, nv = 0;
+      media.forEach(function(m){ if (m.kind === 'image') ni++; else if (m.kind === 'video') nv++; });
+      if (need === 'image' && !ni) { toast('这个任务需要提交截图'); return; }
+      if (need === 'video' && !nv) { toast('这个任务需要提交视频'); return; }
+      if (need === 'either' && !ni && !nv) { toast('这个任务需要提交截图或视频'); return; }
+      if (need === 'both' && (!ni || !nv)) { toast('这个任务需要截图和视频都提交'); return; }
+      if (t.text_req && !content) { toast(t.text_hint ? ('请填写：' + t.text_hint) : '这个任务要求填写文字内容'); return; }
+      if (t.check_type === 'auto') {
+        if (!content) { toast('请填写答案'); return; }
+      } else if (!content && !media.length) {
+        toast(need ? ('请上传' + this.reqHint(need)) : '请填写提交内容'); return;
+      }
+      this.busy.submit = true;
+      var self = this;
+      api('/mahiro/v1/tasks/' + t.id + '/submit', { method: 'POST', body: { content: content, media: media } })
+        .then(function(r){
+          haptic('notify', 'success');
+          self.busy.submit = false;
+          self.clearMedia();
+          closeSheet();
+          toast(r.message || '已提交');
+          return load();
+        })
+        .catch(function(e){
+          haptic('notify', 'error');
+          self.busy.submit = false;
+          toast(e.message);
+        });
+    },
+    clearList: function(arr){
+      (arr || []).forEach(function(m){
+        if (m.preview) { try { URL.revokeObjectURL(m.preview); } catch(e){} }
+      });
+    },
+    clearMedia: function(){
+      this.clearList(this.form.media);
+      this.form.media = [];
+    },
+    doReview: function(sid, action){
+      if (this.rvBusy[sid]) return;
+      this.rvBusy[sid] = true;
+      var self = this;
+      api('/mahiro/v1/tasks/admin/review', { method: 'POST', body: { sub_id: sid, action: action } })
+        .then(function(r){
+          haptic('notify', 'success');
+          delete self.rvBusy[sid];
+          toast(r.message || '已处理');
+          return load();
+        })
+        .catch(function(e){
+          haptic('notify', 'error');
+          delete self.rvBusy[sid];
+          toast(e.message);
+        });
+    },
+    doPublish: function(){
+      if (this.busy.publish) return;
+      var p = this.pub;
+      var title = (p.title || '').trim();
+      if (!title) { toast('请填标题'); return; }
+      var auto = !!p.auto;
+      if ((p.media || []).some(function(m){ return m.uploading; })) { toast('配图 / 视频还在上传，稍等一下'); return; }
+      var taskMedia = (p.media || []).filter(function(m){ return m.url; }).map(function(m){
+        return { url: m.url, kind: m.kind, name: m.name, size: m.size };
+      });
+      var body = {
+        title: title,
+        desc: (p.desc || '').trim(),
+        reward: parseInt(p.reward || '0', 10) || 0,
+        quota: parseInt(p.quota || '0', 10) || 0,
+        link: (p.link || '').trim(),
+        check_type: auto ? 'auto' : 'manual',
+        answer: auto ? (p.answer || '').trim() : '',
+        media_req: p.mediaReq || '',
+        text_req: !!p.textReq,
+        text_hint: (p.textHint || '').trim(),
+        media: taskMedia
+      };
+      if (auto && !body.answer) { toast('请填标准答案'); return; }
+      this.busy.publish = true;
+      var self = this;
+      api('/mahiro/v1/tasks/admin/create', { method: 'POST', body: body })
+        .then(function(){
+          haptic('notify', 'success');
+          self.busy.publish = false;
+          toast('任务已发布');
+          self.resetPub();
+          S.tab = 'tasks';
+          return load();
+        })
+        .catch(function(e){
+          haptic('notify', 'error');
+          self.busy.publish = false;
+          toast(e.message);
+        });
+    },
+    resetPub: function(){
+      this.clearList(this.pub.media);
+      this.pub.title = ''; this.pub.desc = ''; this.pub.reward = '10'; this.pub.quota = '0';
+      this.pub.link = ''; this.pub.auto = false; this.pub.answer = ''; this.pub.mediaReq = '';
+      this.pub.textReq = false;
+      this.pub.textHint = '';
+      this.pub.media = [];
+    }
+  }
+};
+
+var app = Vue.createApp(App);
+app.directive('press', pressDir);
+app.component('m-btn', MButton);
+app.component('m-field', MField);
+app.component('m-switch', MSwitch);
+app.component('m-tabs', MTabs);
+app.component('m-sheet', MSheet);
+app.component('m-hero', MHero);
+app.mount('#app');
+
+function boot(){
+  try { if (tg) { tg.ready(); tg.expand(); } } catch(e){}
+  try { if (tg && tg.BackButton) tg.BackButton.onClick(function(){ if (S.viewer) { S.viewer = ''; } else if (S.delTask) { S.delTask = null; } else if (S.sheetOpen) closeSheet(); }); } catch(e){}
+  var initData = (tg && tg.initData) || '';
+  if (!initData) {
+    S.boot = '请在 Telegram 里通过机器人的「任务中心」打开本页。';
+    S.bootSpin = false;
+    return;
+  }
+  api('/mahiro/v1/tasks/webapp/auth', {method: 'POST', body: {initData: initData}})
+    .then(function(r){
+      TOKEN = r.token;
+      S.credits = r.credits || 0;
+      S.isAdmin = !!r.is_admin;
+      S.ready = true;
+      return load();
+    })
+    .catch(function(e){ S.boot = '登录失败：' + e.message; S.bootSpin = false; });
+}
+boot();
+})();
+</script>
+</body>
+</html>
