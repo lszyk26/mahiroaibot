@@ -89,6 +89,23 @@ server {
 
 并在 `config.json` 设置 `"admin_web": {"url": "https://admin.example.com/"}`。
 
+### Mini App 小程序反向代理
+
+任务中心 / 生图 / 用户中心挂在用户端内嵌 HTTP 服务（`http.port`，示例 8198）的 `/mahiro/` 路径下，同样要 HTTPS 反代：
+
+```nginx
+location ^~ /mahiro/ {
+    proxy_pass http://127.0.0.1:8198;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+}
+```
+
+并把 `config.json` 的 `api_public` 填成这个域名下的 API 地址（如 `https://example.com/bot2/v1`）——
+小程序链接用它的 scheme://host 拼出来。
+
 ### 支付回调（可选）
 
 `epay.notify_url` / `okpay.callback_url` 指向的公网域名需要反代到 `http.port`（示例 8198）的

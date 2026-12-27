@@ -89,6 +89,24 @@ server {
 
 And set `"admin_web": {"url": "https://admin.example.com/"}` in `config.json`.
 
+### Mini App reverse proxy
+
+The task center / AI image / user center Mini Apps are served under `/mahiro/` by the user bot's
+embedded HTTP server (`http.port`, e.g. 8198) - they also need an HTTPS reverse proxy:
+
+```nginx
+location ^~ /mahiro/ {
+    proxy_pass http://127.0.0.1:8198;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+}
+```
+
+Also set `api_public` in `config.json` to the API URL under that domain (e.g. `https://example.com/bot2/v1`) -
+the Mini App links are derived from its scheme://host.
+
 ### Payment callbacks (optional)
 
 The public domain used by `epay.notify_url` / `okpay.callback_url` must reverse-proxy
